@@ -100,6 +100,16 @@ else
   missing_optional+=("adb")
 fi
 
+# --- Optional: ASC (droidasc) — on-demand APK queries ---
+# Only the installed console script counts. `python -m droidasc` is not probed
+# on purpose: it would run a droidasc/ folder found in the current directory.
+if command -v droidasc &>/dev/null; then
+  echo "[OK] ASC detected (droidasc)"
+else
+  echo "[MISSING] ASC (droidasc) not found (optional — on-demand class/manifest/xref queries without a full decompile)"
+  missing_optional+=("asc")
+fi
+
 # --- Machine-readable summary ---
 echo
 if [[ ${#missing_required[@]} -gt 0 ]]; then

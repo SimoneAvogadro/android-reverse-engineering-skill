@@ -1,12 +1,12 @@
 ---
 name: android-reverse-engineering
-description: Decompile Android APK, XAPK, JAR, and AAR files using jadx or Fernflower/Vineflower. Reverse engineer Android apps, extract HTTP API endpoints (Retrofit, OkHttp, Volley), and trace call flows from UI to network layer. Use when the user wants to decompile, analyze, or reverse engineer Android packages, find API endpoints, or follow call flows. 中文触发词：反编译APK、安卓逆向、提取API、分析安卓应用、反编译安卓、逆向工程、追踪调用链、提取接口
-trigger: decompile APK|decompile XAPK|reverse engineer Android|extract API|analyze Android|jadx|fernflower|vineflower|follow call flow|decompile JAR|decompile AAR|Android reverse engineering|find API endpoints|反编译APK|安卓逆向|提取API|分析安卓应用
+description: Decompile Android APK, XAPK, JAR, and AAR files using jadx or Fernflower/Vineflower. Reverse engineer Android apps, extract HTTP API endpoints (Retrofit, OkHttp, Volley, Ktor, Apollo GraphQL), and trace call flows from UI to network layer. Use when the user wants to decompile, analyze, or reverse engineer Android packages, find API endpoints, or follow call flows. 中文触发词：反编译APK、安卓逆向、提取API、分析安卓应用、反编译安卓、逆向工程、追踪调用链、提取接口
+trigger: decompile APK|decompile XAPK|reverse engineer Android|extract API|analyze Android|jadx|fernflower|vineflower|droidasc|follow call flow|decompile JAR|decompile AAR|Android reverse engineering|find API endpoints|反编译APK|安卓逆向|提取API|分析安卓应用
 ---
 
 # Android Reverse Engineering
 
-Decompile Android APK, XAPK, JAR, and AAR files using jadx and Fernflower/Vineflower, trace call flows through application code and libraries, and produce structured documentation of extracted APIs. Two decompiler engines are supported — jadx for broad Android coverage and Fernflower for higher-quality output on complex Java code — and can be used together for comparison.
+Decompile Android APK, XAPK, JAR, and AAR files using jadx and Fernflower/Vineflower, trace call flows through application code and libraries, and produce structured documentation of extracted APIs. Two decompiler engines are supported — jadx for broad Android coverage and Fernflower for higher-quality output on complex Java code — and can be used together for comparison. An optional third tool, ASC (`droidasc`), answers targeted questions about an APK (manifest, class list, cross-references, one class) without decompiling it.
 
 ## Prerequisites
 
@@ -112,9 +112,10 @@ For **XAPK** files (ZIP bundles containing multiple APKs, used by APKPure and si
 
 Options:
 - `-o <dir>` — Custom output directory (default: `<filename>-decompiled`)
+- `-c <class>` — Decompile only this class (only with `--engine asc`)
 - `--deobf` — Enable deobfuscation (recommended for obfuscated apps)
 - `--no-res` — Skip resources, decompile code only (faster)
-- `--engine ENGINE` — `jadx` (default), `fernflower`, or `both`
+- `--engine ENGINE` — `jadx` (default), `fernflower`, or `both`; `asc` is single-class only and requires `-c`
 
 **Engine selection strategy**:
 
@@ -125,12 +126,23 @@ Options:
 | jadx output has warnings/broken code | `both` (compare and pick best per class) |
 | Complex lambdas, generics, streams | `fernflower` |
 | Quick overview of a large APK | `jadx --no-res` |
+| Only one known class is needed, ASC installed | `asc -c <ClassName>` (writes that one file under `sources/`) |
 
 When using `--engine both`, the outputs go into `<output>/jadx/` and `<output>/fernflower/` respectively, with a comparison summary at the end showing file counts and jadx warning counts. Review classes with jadx warnings in the Fernflower output for better code.
 
 For APK files with Fernflower, the script automatically uses dex2jar as an intermediate step. dex2jar must be installed for this to work.
 
-See `${CLAUDE_PLUGIN_ROOT}/skills/android-reverse-engineering/references/jadx-usage.md` and `${CLAUDE_PLUGIN_ROOT}/skills/android-reverse-engineering/references/fernflower-usage.md` for the full CLI references.
+**Targeted queries without decompiling (optional, needs ASC).** When `check-deps` reports `[OK] ASC detected`, `asc-query.sh` can answer narrow questions straight from an `.apk` — decode the manifest, list classes, find references to a string/type/method/field, or print one class:
+
+```bash
+bash ${CLAUDE_PLUGIN_ROOT}/skills/android-reverse-engineering/scripts/asc-query.sh <apk> getmanifest
+bash ${CLAUDE_PLUGIN_ROOT}/skills/android-reverse-engineering/scripts/asc-query.sh <apk> findrefs string "https://"
+bash ${CLAUDE_PLUGIN_ROOT}/skills/android-reverse-engineering/scripts/asc-query.sh <apk> getclass <class>
+```
+
+ASC complements jadx, it does not replace it: it produces no source tree and decodes no resources, so the later phases (`find-api-calls.sh`, `recover-kotlin-names.sh`, structure analysis) still need a jadx/Fernflower decompile. `--engine asc -c <class>` writes a single file; never treat that output directory as a complete decompile. If ASC is not installed, skip it — do not install it unless the user asks.
+
+See `${CLAUDE_PLUGIN_ROOT}/skills/android-reverse-engineering/references/jadx-usage.md`, `${CLAUDE_PLUGIN_ROOT}/skills/android-reverse-engineering/references/fernflower-usage.md`, and `${CLAUDE_PLUGIN_ROOT}/skills/android-reverse-engineering/references/asc-usage.md` for full CLI references.
 
 ### Phase 3: Analyze Structure
 

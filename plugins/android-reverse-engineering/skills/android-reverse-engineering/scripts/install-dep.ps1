@@ -1,6 +1,6 @@
 # install-dep.ps1 — Install a single dependency for Android reverse engineering
 # Usage: install-dep.ps1 <dependency>
-# Dependencies: java, jadx, vineflower, dex2jar, apktool, adb
+# Dependencies: java, jadx, vineflower, dex2jar, apktool, adb, asc
 #
 # Exit codes:
 #   0 — installed successfully
@@ -26,6 +26,7 @@ Available dependencies:
   dex2jar      DEX to JAR converter
   apktool      Android resource decoder
   adb          Android Debug Bridge
+  asc          ASC (droidasc) for on-demand APK queries (pinned release, own venv)
 
 The script detects available package managers (winget, scoop, choco), then:
   - Installs using the first available manager
@@ -325,6 +326,119 @@ function Install-Adb {
     }
 }
 
+# ASC (droidasc) is a Python package. It is installed into its own virtual
+# environment from the lock file next to this script, with hash checking, so
+# only the exact reviewed release (and dependencies) can be installed. It is
+# never upgraded automatically: bump droidasc-requirements.txt to move forward.
+
+# Run a native command from $WorkDir without letting its stderr become a
+# terminating error (Windows PowerShell 5.1 with $ErrorActionPreference=Stop).
+# Returns $true when the exit code is 0.
+function Invoke-NativeQuiet {
+    param([string]$WorkDir, [string[]]$Command, [switch]$ShowOutput)
+    $origEAP = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    Push-Location -LiteralPath $WorkDir
+    try {
+        $exe = $Command[0]
+        $rest = @()
+        if ($Command.Count -gt 1) { $rest = $Command[1..($Command.Count - 1)] }
+        if ($ShowOutput) {
+            & $exe @rest 2>&1 | ForEach-Object { Write-Host "$_" }
+        } else {
+            & $exe @rest 2>&1 | Out-Null
+        }
+        return ($LASTEXITCODE -eq 0)
+    } catch {
+        return $false
+    } finally {
+        Pop-Location
+        $ErrorActionPreference = $origEAP
+    }
+}
+
+function Install-Asc {
+    if (Get-Command droidasc -CommandType Application -ErrorAction SilentlyContinue) {
+        Write-Ok "ASC (droidasc) already installed"
+        return
+    }
+
+    $reqFile = Join-Path $PSScriptRoot 'droidasc-requirements.txt'
+    if (-not (Test-Path -LiteralPath $reqFile)) {
+        Write-Fail "Lock file not found: $reqFile"
+        exit 1
+    }
+
+    $venvDir = Join-Path $localShare 'android-re\droidasc-venv'
+    $venvPython = Join-Path $venvDir 'Scripts\python.exe'
+    $venvAsc = Join-Path $venvDir 'Scripts\droidasc.exe'
+
+    # Python is always started from an empty directory and in isolated mode (-I):
+    # the current directory may hold untrusted files, and -c / -m would otherwise
+    # import modules from it.
+    $safeDir = Join-Path $env:TEMP "droidasc-install-$(Get-Random)"
+    New-Item -ItemType Directory -Path $safeDir -Force | Out-Null
+
+    try {
+        $py = $null
+        foreach ($cand in @(@('python'), @('python3'), @('py', '-3'))) {
+            $cmd = Get-Command $cand[0] -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+            if (-not $cmd) { continue }
+            $candCmd = @($cmd.Path)
+            if ($cand.Count -gt 1) { $candCmd += $cand[1..($cand.Count - 1)] }
+            $probe = $candCmd + @('-I', '-c', 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)')
+            if (Invoke-NativeQuiet -WorkDir $safeDir -Command $probe) {
+                $py = $candCmd
+                break
+            }
+        }
+
+        $hasVenv = $false
+        if ($py) {
+            $hasVenv = Invoke-NativeQuiet -WorkDir $safeDir -Command ($py + @('-I', '-c', 'import venv, ensurepip'))
+        }
+        $uv = Get-Command uv -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+
+        $installed = $false
+        if ($hasVenv) {
+            Write-Info "Installing ASC (droidasc, pinned and hash-checked) into $venvDir ..."
+            $installed = (Invoke-NativeQuiet -ShowOutput -WorkDir $safeDir -Command ($py + @('-I', '-m', 'venv', '--clear', $venvDir))) -and
+                (Invoke-NativeQuiet -ShowOutput -WorkDir $safeDir -Command @($venvPython, '-I', '-m', 'pip', 'install',
+                    '--disable-pip-version-check', '--no-input', '--require-hashes', '-r', $reqFile))
+        } elseif ($uv) {
+            Write-Info "Installing ASC (droidasc, pinned and hash-checked) into $venvDir with uv ..."
+            $pySpec = '>=3.10'
+            if ($py -and $py.Count -eq 1) { $pySpec = $py[0] }
+            $installed = (Invoke-NativeQuiet -ShowOutput -WorkDir $safeDir -Command @($uv.Path, 'venv', '--quiet', '--clear', '--python', $pySpec, $venvDir)) -and
+                (Invoke-NativeQuiet -ShowOutput -WorkDir $safeDir -Command @($uv.Path, 'pip', 'install', '--quiet',
+                    '--python', $venvPython, '--require-hashes', '-r', $reqFile))
+        } else {
+            Write-Manual "droidasc needs Python 3.10+ (https://www.python.org/downloads/) or uv (https://docs.astral.sh/uv/). Then run: install-dep.ps1 asc"
+        }
+    } finally {
+        Remove-Item -LiteralPath $safeDir -Force -ErrorAction SilentlyContinue
+    }
+
+    if (-not $installed -or -not (Test-Path -LiteralPath $venvAsc)) {
+        Write-Fail "ASC (droidasc) installation failed."
+        exit 1
+    }
+
+    # Expose only droidasc.exe. The whole Scripts folder is not put on PATH
+    # (it would shadow the system python), and no .cmd wrapper is used
+    # (cmd.exe would re-parse arguments such as search strings containing &).
+    New-Item -ItemType Directory -Path $localBin -Force | Out-Null
+    $ascExe = Join-Path $localBin 'droidasc.exe'
+    Copy-Item -LiteralPath $venvAsc -Destination $ascExe -Force
+    if (-not (Invoke-NativeQuiet -WorkDir $localBin -Command @($ascExe, '--version'))) {
+        Remove-Item -LiteralPath $ascExe -Force -ErrorAction SilentlyContinue
+        Write-Fail "droidasc was installed in $venvDir but its launcher does not run from $localBin."
+        Write-Manual "Add this folder to your PATH instead: $(Join-Path $venvDir 'Scripts')"
+    }
+    Add-ToUserPath $localBin
+    Write-Ok "ASC (droidasc) installed: $ascExe"
+}
+
 # =====================================================================
 # Dispatch
 # =====================================================================
@@ -337,9 +451,11 @@ switch ($Dep) {
     'dex2jar'     { Install-Dex2Jar }
     'apktool'     { Install-Apktool }
     'adb'         { Install-Adb }
+    'asc'         { Install-Asc }
+    'droidasc'    { Install-Asc }
     default {
         Write-Host "Error: Unknown dependency '$Dep'" -ForegroundColor Red
-        Write-Host "Available: java, jadx, vineflower, dex2jar, apktool, adb"
+        Write-Host "Available: java, jadx, vineflower, dex2jar, apktool, adb, asc"
         exit 1
     }
 }

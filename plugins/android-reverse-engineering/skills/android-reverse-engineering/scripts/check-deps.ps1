@@ -24,7 +24,10 @@ Write-Host ""
 $javaOk = $false
 $javaBin = Get-Command java -ErrorAction SilentlyContinue
 if ($javaBin) {
+    $origEAP = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
     $javaVersionOutput = & java -version 2>&1 | Select-Object -First 1
+    $ErrorActionPreference = $origEAP
     $javaVersionStr = "$javaVersionOutput"
     if ($javaVersionStr -match '"(\d+)') {
         $javaVersion = [int]$Matches[1]
@@ -138,6 +141,16 @@ if (Get-Command adb -ErrorAction SilentlyContinue) {
 } else {
     Write-Host "[MISSING] adb not found (optional - useful for pulling APKs from devices)"
     $missingOptional += "adb"
+}
+
+# --- Optional: ASC (droidasc) - on-demand APK queries ---
+# Only the installed console script counts. "python -m droidasc" is not probed
+# on purpose: it would run a droidasc\ folder found in the current directory.
+if (Get-Command droidasc -CommandType Application -ErrorAction SilentlyContinue) {
+    Write-Host "[OK] ASC detected (droidasc)"
+} else {
+    Write-Host "[MISSING] ASC (droidasc) not found (optional - on-demand class/manifest/xref queries without a full decompile)"
+    $missingOptional += "asc"
 }
 
 # --- Machine-readable summary ---
