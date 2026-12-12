@@ -1,6 +1,6 @@
 {
   "name": "android-reverse-engineering",
-  "version": "1.7.0",
+  "version": "1.7.1",
   "description": "Decompile Android APK/JAR/AAR with jadx, trace call flows through libraries, and document extracted APIs.",
   "author": {
     "name": "Simone Avogadro"
