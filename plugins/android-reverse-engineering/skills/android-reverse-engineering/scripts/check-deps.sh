@@ -100,17 +100,13 @@ else
   missing_optional+=("adb")
 fi
 
-# --- Optional: ASC (Android Source Code) decompiler ---
+# --- Optional: ASC (droidasc) — on-demand APK queries ---
+# Only the installed console script counts. `python -m droidasc` is not probed
+# on purpose: it would run a droidasc/ folder found in the current directory.
 if command -v droidasc &>/dev/null; then
-  echo "[OK] ASC detected (droidasc CLI)"
-elif command -v rust_ASC &>/dev/null; then
-  echo "[OK] ASC detected (rust_ASC binary)"
-elif python3 -m droidasc --help &>/dev/null; then
-  echo "[OK] ASC detected (python3 -m droidasc)"
-elif python -m droidasc --help &>/dev/null; then
-  echo "[OK] ASC detected (python -m droidasc)"
+  echo "[OK] ASC detected (droidasc)"
 else
-  echo "[MISSING] ASC (Android Source Code) not found (optional — ultra-fast on-demand agent decompiler)"
+  echo "[MISSING] ASC (droidasc) not found (optional — on-demand class/manifest/xref queries without a full decompile)"
   missing_optional+=("asc")
 fi
 

@@ -143,30 +143,13 @@ if (Get-Command adb -ErrorAction SilentlyContinue) {
     $missingOptional += "adb"
 }
 
-# --- Optional: ASC (Android Source Code) decompiler ---
-$ascFound = $false
-$ascBin = Get-Command droidasc -ErrorAction SilentlyContinue
-if (-not $ascBin) {
-    $ascBin = Get-Command rust_ASC -ErrorAction SilentlyContinue
-}
-if (-not $ascBin) {
-    $ascBin = Get-Command rust_ASC.exe -ErrorAction SilentlyContinue
-}
-if ($ascBin) {
-    Write-Host "[OK] ASC detected ($($ascBin.Name))"
-    $ascFound = $true
+# --- Optional: ASC (droidasc) - on-demand APK queries ---
+# Only the installed console script counts. "python -m droidasc" is not probed
+# on purpose: it would run a droidasc\ folder found in the current directory.
+if (Get-Command droidasc -CommandType Application -ErrorAction SilentlyContinue) {
+    Write-Host "[OK] ASC detected (droidasc)"
 } else {
-    # Check Python module execution or Python Scripts directories
-    try {
-        $pyHelp = & python -m droidasc --help 2>&1 | Select-Object -First 1
-        if ($pyHelp -match 'ASC|droidasc') {
-            Write-Host "[OK] ASC detected (python -m droidasc)"
-            $ascFound = $true
-        }
-    } catch {}
-}
-if (-not $ascFound) {
-    Write-Host "[MISSING] ASC not found (optional - ultra-fast on-demand agent decompiler)"
+    Write-Host "[MISSING] ASC (droidasc) not found (optional - on-demand class/manifest/xref queries without a full decompile)"
     $missingOptional += "asc"
 }
 
