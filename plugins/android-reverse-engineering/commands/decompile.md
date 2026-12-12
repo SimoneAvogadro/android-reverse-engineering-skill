@@ -45,7 +45,7 @@ After any installations, re-run `check-deps.sh` to verify. Do not proceed until 
 
 Run the decompile script on the target file. Choose the engine based on the input:
 
-- **APK or XAPK/APKS/APKM bundle** → use jadx first (handles resources natively; bundles are auto-extracted by the Bash script):
+- **APK or XAPK/APKS/APKM bundle** → use jadx first (handles resources natively; bundles are auto-extracted):
 
   ```bash
   bash ${CLAUDE_PLUGIN_ROOT}/skills/android-reverse-engineering/scripts/decompile.sh <file>

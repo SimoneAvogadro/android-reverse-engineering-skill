@@ -1,12 +1,12 @@
 ---
 name: android-reverse-engineering
-description: Decompile Android APK, XAPK, JAR, and AAR files using jadx or Fernflower/Vineflower. Reverse engineer Android apps, extract HTTP API endpoints (Retrofit, OkHttp, Volley, Ktor, Apollo GraphQL), and trace call flows from UI to network layer. Use when the user wants to decompile, analyze, or reverse engineer Android packages, find API endpoints, or follow call flows. 中文触发词：反编译APK、安卓逆向、提取API、分析安卓应用、反编译安卓、逆向工程、追踪调用链、提取接口
+description: Decompile Android APK, XAPK/APKS/APKM, JAR, and AAR files using jadx or Fernflower/Vineflower. Reverse engineer Android apps, extract HTTP API endpoints (Retrofit, OkHttp, Volley, Ktor, Apollo GraphQL), and trace call flows from UI to network layer. Use when the user wants to decompile, analyze, or reverse engineer Android packages, find API endpoints, or follow call flows. 中文触发词：反编译APK、安卓逆向、提取API、分析安卓应用、反编译安卓、逆向工程、追踪调用链、提取接口
 trigger: decompile APK|decompile XAPK|reverse engineer Android|extract API|analyze Android|jadx|fernflower|vineflower|droidasc|follow call flow|decompile JAR|decompile AAR|Android reverse engineering|find API endpoints|反编译APK|安卓逆向|提取API|分析安卓应用
 ---
 
 # Android Reverse Engineering
 
-Decompile Android APK, XAPK, JAR, and AAR files using jadx and Fernflower/Vineflower, trace call flows through application code and libraries, and produce structured documentation of extracted APIs. Two decompiler engines are supported — jadx for broad Android coverage and Fernflower for higher-quality output on complex Java code — and can be used together for comparison. An optional third tool, ASC (`droidasc`), answers targeted questions about an APK (manifest, class list, cross-references, one class) without decompiling it.
+Decompile Android APK, XAPK/APKS/APKM, JAR, and AAR files using jadx and Fernflower/Vineflower, trace call flows through application code and libraries, and produce structured documentation of extracted APIs. Two decompiler engines are supported — jadx for broad Android coverage and Fernflower for higher-quality output on complex Java code — and can be used together for comparison. An optional third tool, ASC (`droidasc`), answers targeted questions about an APK (manifest, class list, cross-references, one class) without decompiling it.
 
 ## Prerequisites
 
@@ -95,7 +95,7 @@ After installation, re-run `check-deps.sh` to confirm everything is in place. Do
 
 Use the decompile wrapper script to process the target file. The script supports three engines: `jadx`, `fernflower`, and `both`.
 
-**Action**: Choose the engine and run the decompile script. The script handles APK, XAPK, JAR, and AAR files.
+**Action**: Choose the engine and run the decompile script. The script handles APK, XAPK/APKS/APKM bundles, JAR, and AAR files.
 
 ```bash
 bash ${CLAUDE_PLUGIN_ROOT}/skills/android-reverse-engineering/scripts/decompile.sh [OPTIONS] <file>
@@ -106,7 +106,7 @@ On Windows (PowerShell):
 & "${CLAUDE_PLUGIN_ROOT}/skills/android-reverse-engineering/scripts/decompile.ps1" [OPTIONS] <file>
 ```
 
-For **XAPK/APKS/APKM** files (ZIP bundles containing multiple APKs): the Bash script automatically extracts the archive, identifies all APK files inside (base + split APKs), and decompiles each one into a separate subdirectory. If the archive contains `manifest.json`, it is copied to `xapk-manifest.json` for reference. Other bundle metadata is not required. APKS/APKM support here applies to Bash, not the experimental PowerShell script.
+For **XAPK/APKS/APKM** files (ZIP bundles containing multiple APKs): the script automatically extracts the archive, identifies all APK files inside (base + split APKs), and decompiles each one into a separate subdirectory. If the archive contains `manifest.json`, it is copied to `xapk-manifest.json` for reference. Other bundle metadata is not required. Split APKs without DEX code (resource/ABI-only config splits) are skipped and listed at the end. This works the same way in `decompile.sh` and `decompile.ps1`.
 
 **Split/bundled APK detection**: Some APKs are actually bundle wrappers — the outer APK contains `base.apk` plus `split_config.*.apk` files inside its resources directory. When this happens, jadx will decompile the thin wrapper and produce very few Java files. The decompile scripts automatically detect this (≤10 Java files + inner APKs present) and re-decompile `base.apk` into an `<output>/base/` subdirectory. Config-only splits (ABI, language, density) are skipped. The main decompiled source will be in `<output>/base/sources/`.
 
@@ -130,7 +130,7 @@ Options:
 
 When using `--engine both`, the outputs go into `<output>/jadx/` and `<output>/fernflower/` respectively, with a comparison summary at the end showing file counts and jadx warning counts. Review classes with jadx warnings in the Fernflower output for better code.
 
-For APK files with Fernflower, the script automatically uses dex2jar as an intermediate step. dex2jar must be installed for this to work.
+For APK files with Fernflower, the script automatically uses dex2jar as an intermediate step. dex2jar must be installed for this to work. For AAR files it extracts the primary `classes.jar` and decompiles that directly, so dex2jar is not needed. Vineflower may emit Kotlin (`.kt`) sources for Kotlin classes: they are counted as valid output alongside `.java` files.
 
 **Targeted queries without decompiling (optional, needs ASC).** When `check-deps` reports `[OK] ASC detected`, `asc-query.sh` can answer narrow questions straight from an `.apk` — decode the manifest, list classes, find references to a string/type/method/field, or print one class:
 
