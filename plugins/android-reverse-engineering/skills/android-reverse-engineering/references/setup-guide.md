@@ -208,36 +208,39 @@ adb pull /data/app/com.example.app-xxxx/base.apk ./app.apk
 
 ---
 
-## ASC (Android Source Code) decompiler (optional, recommended for large APKs)
+## ASC — on-demand APK queries (optional)
 
-[ASC](https://github.com/MG1937/ASC) is an ultra-fast on-demand Android decompiler designed for AI agents and rapid security analysis. It queries DEX files directly in memory without inflating or pre-indexing the entire APK.
+[ASC](https://github.com/MG1937/ASC) (Python package `droidasc`, Apache-2.0) queries an APK on demand — decode the manifest, list classes, search cross-references, decompile one class — without unpacking or decompiling the whole file. In this skill it is used by `asc-query.sh` / `asc-query.ps1` and by the single-class mode of `decompile.sh` (`--engine asc --class <Class>`). It does not replace jadx: it produces no source tree and decodes no resources.
 
-### Option 1: Python Package (droidasc)
+Requires Python 3.10+.
+
+### Recommended: the dependency installer
 
 ```bash
-pip install --upgrade droidasc
+bash install-dep.sh asc        # Linux / macOS
+```
+```powershell
+.\install-dep.ps1 asc          # Windows
+```
+
+This creates a dedicated virtual environment (`~/.local/share/android-re/droidasc-venv`) and installs the release pinned in `scripts/droidasc-requirements.txt` with hash checking (`--require-hashes`), so only the exact reviewed files can be installed. It then links `droidasc` into `~/.local/bin`. It uses `python3 -m venv` + pip, or [uv](https://docs.astral.sh/uv/) when the `venv` module is missing (on Debian/Ubuntu: `sudo apt-get install python3-venv`). Nothing is upgraded automatically.
+
+### Manual install
+
+Install the same pinned version with your preferred tool, for example:
+
+```bash
+pipx install droidasc==0.1.2.post6
 ```
 
 Verify:
 ```bash
-droidasc --help
+droidasc --version
 ```
 
-### Option 2: Rust Native Binary (rust_ASC)
+The scripts look for the `droidasc` command on `PATH` only. They never fall back to `python -m droidasc`, because that would execute a `droidasc/` folder found in the current directory.
 
-For 10x faster execution and native multi-threading:
-
-```bash
-git clone https://github.com/MG1937/rust_ASC.git
-cd rust_ASC
-cargo build --release
-# Copy target/release/rust_ASC to a directory in your PATH
-```
-
-Verify:
-```bash
-rust_ASC --help
-```
+The Rust port ([rust_ASC](https://github.com/MG1937/rust_ASC)) is not used by the scripts.
 
 ---
 
@@ -247,9 +250,11 @@ rust_ASC --help
 |---|---|
 | `jadx: command not found` | Ensure the jadx `bin/` directory is in your `$PATH` |
 | `Error: Could not find or load main class` | Java is missing or wrong version — verify with `java -version` |
-| jadx runs out of memory or hangs on large APKs | Increase heap (`-Xmx4g`) or switch to ASC: `decompile.sh --engine asc app.apk` |
+| jadx runs out of memory on large APKs | Increase heap: `jadx -Xmx4g -d output app.apk` or set `JAVA_OPTS="-Xmx4g"` |
 | Decompiled code has many `// Error` comments | Try `--show-bad-code` to see partial output, or use `--deobf` for obfuscated apps |
 | Fernflower hangs on a method | Use `-mpm=60` to set a 60-second timeout per method |
 | Fernflower JAR not found | Set `FERNFLOWER_JAR_PATH` env variable to the full path of the JAR |
-| dex2jar fails with `ZipException` | The APK may have a non-standard ZIP structure — try `jadx` or `asc` instead |
-| Need to inspect a single class quickly | Use ASC single-class mode: `decompile.sh --engine asc -c <ClassName> app.apk` |
+| dex2jar fails with `ZipException` | The APK may have a non-standard ZIP structure — try `jadx` instead |
+| Need one class without a full decompile | With ASC installed: `asc-query.sh app.apk getclass <ClassName>`, or `decompile.sh --engine asc -c <ClassName> app.apk` to save it under `sources/` |
+| `droidasc: command not found` after installing | Make sure `~/.local/bin` is on your `PATH` (open a new shell) |
+| `install-dep.sh asc` asks for the `venv` module | `sudo apt-get install python3-venv` (Debian/Ubuntu), or install [uv](https://docs.astral.sh/uv/) |

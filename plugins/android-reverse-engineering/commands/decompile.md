@@ -51,13 +51,7 @@ Run the decompile script on the target file. Choose the engine based on the inpu
   bash ${CLAUDE_PLUGIN_ROOT}/skills/android-reverse-engineering/scripts/decompile.sh <file>
   ```
 
-- **Large APK (>50MB) or memory-constrained** → use ASC (Android Source Code) for ultra-fast, zero-overhead decompilation:
-
-  ```bash
-  bash ${CLAUDE_PLUGIN_ROOT}/skills/android-reverse-engineering/scripts/decompile.sh --engine asc <file>
-  ```
-
-- **Target a specific class only** → extract and decompile in ~180ms:
+- **Only one specific class is needed** and ASC (`droidasc`, optional) is installed → decompile just that class. This is not a full decompile: the output directory will contain a single file, so do not run the structure analysis or API search on it.
 
   ```bash
   bash ${CLAUDE_PLUGIN_ROOT}/skills/android-reverse-engineering/scripts/decompile.sh --engine asc --class <ClassName> <file>

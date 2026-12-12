@@ -17,8 +17,14 @@ license, not by this plugin's.
 | Fernflower | Java decompilation (JetBrains) | Apache-2.0 | https://github.com/JetBrains/fernflower |
 | dex2jar | DEX to JAR conversion | Apache-2.0 | https://github.com/ThexXTURBOXx/dex2jar |
 | Apktool | Android resource decoding (optional) | Apache-2.0 | https://apktool.org/ |
+| ASC (`droidasc`) | On-demand APK queries and single-class decompilation (optional) | Apache-2.0 | https://github.com/MG1937/ASC |
 | Android SDK Platform-Tools (`adb`) | Pulling APKs from a device (optional) | Android Software Development Kit License | https://developer.android.com/tools/releases/platform-tools |
 | Java (OpenJDK 17+) | Runtime required by the tools above | GPL-2.0 with Classpath Exception (varies by distribution) | https://openjdk.org/ |
+
+`droidasc` is a Python package installed from PyPI together with its own
+dependencies (axml, mutf8, lxml, rich, markdown-it-py, mdurl, Pygments), each
+under its own license. The exact versions are listed in
+`scripts/droidasc-requirements.txt`.
 
 When `install-dep` uses a package manager (Homebrew, apt, dnf, pacman, winget,
 scoop, Chocolatey), the package comes from that manager's repositories and

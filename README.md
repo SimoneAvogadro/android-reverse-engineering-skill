@@ -25,7 +25,8 @@ A Claude Code skill that decompiles Android APK/XAPK/JAR/AAR files and **extract
 | Capability | Description |
 |------------|-------------|
 | **Fingerprint first (Phase 0)** | Triage an APK/XAPK in seconds — detect the framework (Flutter / React Native / Cordova / Xamarin / native-Kotlin), HTTP stack, obfuscation level and native libs *before* spending time on a full decompile |
-| **Decompile** | APK, XAPK, JAR, and AAR files using jadx, Fernflower/Vineflower, and ASC (single engine, side-by-side comparison, or instant single-class extraction) |
+| **Decompile** | APK, XAPK, JAR, and AAR files using jadx and Fernflower/Vineflower (single engine or side-by-side comparison) |
+| **Query without decompiling** *(optional)* | With [ASC](https://github.com/MG1937/ASC) installed: decode the manifest, list classes, search cross-references or decompile a single class straight from the APK |
 | **Recover Kotlin names** | Rebuild original `*Repository` / `*ViewModel` / `*UseCase` class names from R8-obfuscated binaries using Kotlin metadata that R8 cannot strip |
 | **Extract APIs** | Retrofit, OkHttp, Volley **and modern Kotlin/KMP stacks: Ktor, Apollo (GraphQL), Koin DI** — endpoints, hardcoded URLs, auth headers, tokens and HMAC request-signing schemes |
 | **Trace call flows** | From Activities/Fragments through ViewModels and repositories down to HTTP calls |
@@ -41,9 +42,9 @@ A Claude Code skill that decompiles Android APK/XAPK/JAR/AAR files and **extract
 
 **Optional (recommended):**
 
-- [ASC (Android Source Code)](https://github.com/MG1937/ASC) / [`rust_ASC`](https://github.com/MG1937/rust_ASC) — ultra-fast on-demand memory-mapped DEX querying and decompiler for large APKs (`pip install droidasc`)
 - [Vineflower](https://github.com/Vineflower/vineflower) or [Fernflower](https://github.com/JetBrains/fernflower) — better output on complex Java code
 - [dex2jar](https://github.com/ThexXTURBOXx/dex2jar) — needed to use Fernflower on APK/DEX files
+- [ASC (`droidasc`)](https://github.com/MG1937/ASC) — on-demand queries on an APK (manifest, class list, cross-references, single-class decompile) without a full decompile. Needs Python 3.10+; install with `install-dep.sh asc`, which installs a pinned, hash-checked release into its own virtual environment
 
 See `plugins/android-reverse-engineering/skills/android-reverse-engineering/references/setup-guide.md` for detailed installation instructions.
 
@@ -121,13 +122,10 @@ bash plugins/android-reverse-engineering/skills/android-reverse-engineering/scri
 # Run both engines and compare
 bash plugins/android-reverse-engineering/skills/android-reverse-engineering/scripts/decompile.sh --engine both --deobf app.apk
 
-# Ultra-fast decompilation with ASC (ideal for large APKs and memory-constrained environments)
-bash plugins/android-reverse-engineering/skills/android-reverse-engineering/scripts/decompile.sh --engine asc app.apk
+# Optional, needs ASC (droidasc): decompile a single class into output/sources/ without a full decompile
+bash plugins/android-reverse-engineering/skills/android-reverse-engineering/scripts/decompile.sh --engine asc --class com.example.MainActivity -o output app.apk
 
-# Instant single-class decompilation in ~180ms
-bash plugins/android-reverse-engineering/skills/android-reverse-engineering/scripts/decompile.sh --engine asc --class com.example.MainActivity app.apk
-
-# Fast on-demand queries without full decompile (manifest, class list, string xrefs)
+# Optional, needs ASC (droidasc): on-demand queries without a full decompile (manifest, class list, xrefs)
 bash plugins/android-reverse-engineering/skills/android-reverse-engineering/scripts/asc-query.sh app.apk getmanifest
 bash plugins/android-reverse-engineering/skills/android-reverse-engineering/scripts/asc-query.sh app.apk findrefs string "https://"
 
@@ -183,7 +181,7 @@ android-reverse-engineering-skill/
 │       │       │   ├── jadx-usage.md
 │       │       │   ├── fernflower-usage.md
 │       │       │   ├── api-extraction-patterns.md
-│       │       │   ├── asc-usage.md            # ASC decompiler CLI guide
+│       │       │   ├── asc-usage.md            # ASC (droidasc) on-demand queries
 │       │       │   ├── kotlin-name-recovery.md
 │       │       │   ├── third_party_hosts.txt   # denylist for first/third-party bucketing
 │       │       │   └── call-flow-analysis.md
@@ -194,8 +192,9 @@ android-reverse-engineering-skill/
 │       │           ├── install-dep.ps1
 │       │           ├── decompile.sh
 │       │           ├── decompile.ps1
-│       │           ├── asc-query.sh        # on-demand queries via ASC
+│       │           ├── asc-query.sh            # on-demand queries via ASC (optional)
 │       │           ├── asc-query.ps1
+│       │           ├── droidasc-requirements.txt # pinned + hashed lock file for ASC
 │       │           ├── fingerprint.sh          # Phase 0 — pre-decompile triage
 │       │           ├── recover-kotlin-names.sh # R8 → real Kotlin class names
 │       │           ├── lookup-name.sh          # query the recovered name map
@@ -210,7 +209,7 @@ android-reverse-engineering-skill/
 ## References
 
 - [jadx — Dex to Java decompiler](https://github.com/skylot/jadx)
-- [ASC (Android Source Code) — Droid ASC and rust_ASC](https://github.com/MG1937/ASC)
+- [ASC (Droid ASC) — on-demand Android decompiler](https://github.com/MG1937/ASC)
 - [Fernflower — JetBrains analytical decompiler](https://github.com/JetBrains/fernflower)
 - [Vineflower — Fernflower community fork](https://github.com/Vineflower/vineflower)
 - [dex2jar — DEX to JAR converter](https://github.com/ThexXTURBOXx/dex2jar)
