@@ -13,7 +13,7 @@ Arguments:
 
 Options:
   -o, --output DIR   Output directory (default: <filename>-decompiled)
-  -c, --class CLASS  Target a specific class to decompile (fast single-class mode)
+  -c, --class CLASS  Decompile only this class (requires --engine asc)
   --deobf            Enable deobfuscation of names
   --no-res           Skip resource decoding (faster, code-only)
   --engine ENGINE    Decompiler engine: jadx, fernflower, asc, or both (default: jadx)
@@ -23,8 +23,11 @@ Engines:
   jadx        Use jadx (default). Handles APK/JAR/AAR natively, decodes resources.
   fernflower  Use Fernflower/Vineflower. Better on complex Java, lambdas, generics.
               For APK files, requires dex2jar as intermediate step.
-  asc         Use ASC (Android Source Code - droidasc/rust_ASC). Ultra-fast on-demand
-              decompilation with instant DEX querying. Ideal for AI agents & large APKs.
+  asc         Single-class mode only: decompile one class with ASC (droidasc)
+              without unpacking the APK. Requires --class and an .apk input.
+              Writes <output>/sources/<package path>/<Class>.java. It does not
+              produce a full source tree: use jadx for that, and asc-query.sh
+              for on-demand queries (manifest, class list, cross-references).
   both        Run both jadx and fernflower side by side for comparison.
               jadx output  → <output>/jadx/
               fernflower   → <output>/fernflower/
@@ -34,7 +37,6 @@ Environment:
 
 Examples:
   decompile.sh app-release.apk
-  decompile.sh --engine asc app-release.apk
   decompile.sh --engine asc --class com.example.MainActivity app-release.apk
   decompile.sh app-bundle.xapk
   decompile.sh --engine both --deobf app-release.apk
@@ -92,6 +94,55 @@ case "$ENGINE" in
     exit 1
     ;;
 esac
+
+# --- Normalize and validate a class name for ASC single-class mode ---
+# Accepts dotted (com.example.Foo), slashed (com/example/Foo) or descriptor
+# (Lcom/example/Foo;) form and prints the slash form (com/example/Foo).
+# The name becomes a file path under sources/ and an argument to droidasc, and
+# it may be copied from APK-controlled data (class lists), so it is checked
+# against a whitelist: no empty or ".." segments, no absolute paths.
+asc_normalize_class() {
+  local name="$1"
+  # Strip the descriptor wrapper only when the name really is a descriptor:
+  # "Login" must stay "Login", "LLib/Foo;" must become "Lib/Foo".
+  if [[ "$name" == L*\; ]]; then
+    name="${name#L}"
+    name="${name%;}"
+  fi
+  name="${name//.//}"
+  local class_re='^[A-Za-z0-9_$-]+(/[A-Za-z0-9_$-]+)*$'
+  if [[ ! "$name" =~ $class_re ]]; then
+    return 1
+  fi
+  printf '%s\n' "$name"
+}
+
+if [[ "$ENGINE" == "asc" ]]; then
+  if [[ -z "$TARGET_CLASS" ]]; then
+    echo "Error: --engine asc only supports single-class mode: add --class <ClassName>." >&2
+    echo "       For a full decompile use --engine jadx (the default)." >&2
+    echo "       For on-demand queries (manifest, class list, cross-references) use asc-query.sh." >&2
+    exit 1
+  fi
+  if [[ "$ext_lower" != "apk" ]]; then
+    echo "Error: --engine asc works on .apk files only (got .$ext_lower)." >&2
+    exit 1
+  fi
+  if ! asc_normalize_class "$TARGET_CLASS" >/dev/null; then
+    echo "Error: Invalid class name '$TARGET_CLASS'." >&2
+    echo "       Use com.example.Foo, com/example/Foo or Lcom/example/Foo; (letters, digits, _ \$ - only)." >&2
+    exit 1
+  fi
+  if [[ "$DEOBF" == true ]]; then
+    echo "Warning: --deobf has no effect with --engine asc." >&2
+  fi
+  if [[ "$NO_RES" == true ]]; then
+    echo "Warning: --no-res has no effect with --engine asc (resources are never decoded)." >&2
+  fi
+elif [[ -n "$TARGET_CLASS" ]]; then
+  echo "Error: --class is only supported with --engine asc (engine is '$ENGINE')." >&2
+  exit 1
+fi
 
 BASENAME=$(basename "$INPUT_FILE" ".$ext_lower")
 INPUT_FILE_ABS=$(realpath "$INPUT_FILE")
@@ -351,116 +402,60 @@ run_fernflower() {
 }
 
 # --- Locate ASC ---
+# Only the installed `droidasc` console script is accepted. `python -m droidasc`
+# is deliberately not probed: with -m Python puts the current directory first
+# on sys.path, so a droidasc/ folder planted in the working directory (often
+# untrusted material in a reverse-engineering session) would be executed.
 find_asc() {
-  if command -v droidasc &>/dev/null; then
-    echo "droidasc"
-  elif command -v rust_ASC &>/dev/null; then
-    echo "rust_ASC"
-  elif python3 -m droidasc --help &>/dev/null; then
-    echo "python3 -m droidasc"
-  elif python -m droidasc --help &>/dev/null; then
-    echo "python -m droidasc"
-  else
-    return 1
-  fi
+  command -v droidasc 2>/dev/null
 }
 
-# --- ASC decompilation ---
+# --- ASC single-class decompilation ---
 run_asc() {
   local out_dir="$1"
-  local asc_cmd
-  if ! asc_cmd=$(find_asc); then
-    echo "Error: ASC (droidasc or rust_ASC) is not installed or not in PATH." >&2
-    echo "Run install-dep.sh asc or pip install droidasc." >&2
+  local asc_bin
+  if ! asc_bin=$(find_asc); then
+    echo "Error: ASC (droidasc) is not installed or not in PATH." >&2
+    echo "Run: install-dep.sh asc" >&2
     return 1
   fi
 
-  if [[ "$ext_lower" != "apk" && "$ext_lower" != "dex" ]]; then
-    echo "Error: ASC decompiler engine operates on .apk or .dex files directly." >&2
+  local class_path
+  if ! class_path=$(asc_normalize_class "$TARGET_CLASS"); then
+    echo "Error: Invalid class name '$TARGET_CLASS'." >&2
     return 1
   fi
 
-  local res_dir="$out_dir/resources"
   local src_dir="$out_dir/sources"
-  mkdir -p "$res_dir" "$src_dir"
+  local out_file="$src_dir/${class_path}.java"
+  local out_parent
+  out_parent=$(dirname "$out_file")
+  mkdir -p "$src_dir" "$out_parent"
 
-  echo "Running: ASC ($asc_cmd) on $INPUT_FILE_ABS"
-
-  # Fast-path: Target a specific class if requested
-  if [[ -n "$TARGET_CLASS" ]]; then
-    echo "Decompiling target class '$TARGET_CLASS' with ASC..."
-    local clean="${TARGET_CLASS#L}"
-    clean="${clean%;}"
-    clean="${clean//.//}"
-    local out_file="$src_dir/${clean}.java"
-    mkdir -p "$(dirname "$out_file")"
-    $asc_cmd getclass "$INPUT_FILE_ABS" "$TARGET_CLASS" -o "$out_file"
-    if [[ -f "$out_file" ]]; then
-      echo "Class decompiled to: $out_file"
-      return 0
-    else
-      echo "Error: ASC failed to decompile class '$TARGET_CLASS'." >&2
-      return 1
-    fi
+  # The whitelist already rules out traversal; this also covers a pre-existing
+  # output tree with symlinks pointing outside sources/.
+  local src_real parent_real
+  src_real=$(cd "$src_dir" && pwd -P)
+  parent_real=$(cd "$out_parent" && pwd -P)
+  if [[ "$parent_real" != "$src_real" && "$parent_real" != "$src_real"/* ]] || [[ -L "$out_file" ]]; then
+    echo "Error: Refusing to write outside $src_dir: $out_file" >&2
+    return 1
   fi
 
-  # 1. Decode AndroidManifest.xml
-  echo "Extracting AndroidManifest.xml..."
-  $asc_cmd getmanifest "$INPUT_FILE_ABS" -o "$res_dir/AndroidManifest.xml" 2>/dev/null || true
-
-  # 2. Enumerate classes across all DEX files
-  local classes_file="$out_dir/classes.txt"
-  echo "Enumerating classes across DEX entries..."
-  $asc_cmd listclass "$INPUT_FILE_ABS" -o "$classes_file" 2>/dev/null || true
-
-  # 3. Export sources
-  local count=0
-  if [[ "$asc_cmd" == *"rust_ASC"* ]]; then
-    echo "Exporting sources with rust_ASC..."
-    $asc_cmd export --thread 8 "$INPUT_FILE_ABS" "$src_dir" 2>/dev/null || true
+  echo "Running: droidasc getclass L${class_path}; on $INPUT_FILE_ABS"
+  # The class is always passed in descriptor form, so it can never be read as
+  # an option. droidasc also prints the source to stdout: keep only the file.
+  if ! "$asc_bin" getclass -o "$out_file" -- "$INPUT_FILE_ABS" "L${class_path};" >/dev/null; then
+    echo "Error: ASC failed to decompile class '$TARGET_CLASS'." >&2
+    return 1
+  fi
+  if [[ ! -s "$out_file" ]]; then
+    echo "Error: ASC produced no output for class '$TARGET_CLASS'." >&2
+    return 1
   fi
 
-  # Fallback to extracting application classes using python/droidasc
-  if [[ -f "$classes_file" ]]; then
-    count=$(find "$src_dir" -name "*.java" 2>/dev/null | wc -l)
-    if [[ $count -eq 0 ]]; then
-      local py_bin="python3"
-      if ! command -v python3 &>/dev/null && command -v python &>/dev/null; then
-        py_bin="python"
-      fi
-      "$py_bin" - "$INPUT_FILE_ABS" "$classes_file" "$src_dir" 2>/dev/null <<'PY' || true
-import sys, os, subprocess
-apk, cls_file, out = sys.argv[1], sys.argv[2], sys.argv[3]
-try:
-    with open(cls_file, 'r', encoding='utf-8', errors='ignore') as f:
-        lines = [line.strip() for line in f if line.strip()]
-except Exception:
-    lines = []
-
-# Exclude standard framework namespaces to prioritize app code
-app_classes = [c for c in lines if not any(c.startswith(p) for p in ('Landroid/', 'Landroidx/', 'Lkotlin/', 'Ljava/', 'Lorg/intellij/'))]
-targets = app_classes[:500] if len(app_classes) > 500 else app_classes
-
-for c in targets:
-    clean = c.lstrip('L').rstrip(';')
-    out_path = os.path.join(out, clean.replace('/', os.sep) + '.java')
-    os.makedirs(os.path.dirname(out_path), exist_ok=True)
-    subprocess.run([sys.executable, "-m", "droidasc", "getclass", apk, c, "-o", out_path],
-                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-PY
-    fi
-  fi
-
-  count=$(find "$src_dir" -name "*.java" 2>/dev/null | wc -l)
-  echo "ASC output: $src_dir/"
-  echo "Java files decompiled by ASC: $count"
-
-  if [[ $count -gt 0 || -f "$res_dir/AndroidManifest.xml" ]]; then
-    return 0
-  fi
-
-  echo "Error: ASC produced no Java output." >&2
-  return 1
+  echo "Class decompiled to: $out_file"
+  echo "Note: this is a single class, not a full source tree."
 }
 
 # --- Summary helper ---
@@ -542,14 +537,7 @@ decompile_single() {
       fi
       ;;
     asc)
-      local asc_status=0
-      if run_asc "$out_dir"; then
-        asc_status=0
-      else
-        asc_status=$?
-      fi
-      print_structure "$out_dir/sources" "asc"
-      if [[ $asc_status -ne 0 ]]; then
+      if ! run_asc "$out_dir"; then
         return 1
       fi
       ;;
