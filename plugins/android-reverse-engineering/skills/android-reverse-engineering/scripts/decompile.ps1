@@ -261,7 +261,8 @@ if ($isApkBundle) {
     $manifestPath = Join-Path $xapkExtractedDir 'manifest.json'
     if (Test-Path $manifestPath) {
         Write-Host "$bundleFormat manifest found:"
-        Get-Content $manifestPath | ForEach-Object { Write-Host $_ }
+        # Untrusted text: strip control characters (terminal escape sequences).
+        Get-Content -LiteralPath $manifestPath | ForEach-Object { Write-Host ($_ -replace '[\x00-\x08\x0B-\x1F\x7F]', '') }
         Write-Host ""
     }
 

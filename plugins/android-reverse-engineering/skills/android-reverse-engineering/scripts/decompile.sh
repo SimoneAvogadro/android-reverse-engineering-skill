@@ -167,20 +167,28 @@ esac
 if [[ "$IS_APK_BUNDLE" == true ]]; then
   BUNDLE_FORMAT=$(echo "$ext_lower" | tr '[:lower:]' '[:upper:]')
   XAPK_EXTRACTED_DIR=$(mktemp -d "${TMPDIR:-/tmp}/xapk-extract-XXXXXX")
+  # Remove the extracted copy on every exit path, including a failed unzip.
+  trap 'if [[ -n "$XAPK_EXTRACTED_DIR" ]]; then rm -rf "$XAPK_EXTRACTED_DIR"; fi' EXIT
   echo "=== Extracting $BUNDLE_FORMAT archive ==="
   unzip -qo "$INPUT_FILE_ABS" -d "$XAPK_EXTRACTED_DIR"
 
+  # The archive is untrusted. unzip restores symbolic links stored in it, and
+  # a link named manifest.json, *.apk or *.obb would make the steps below read
+  # (and copy into the output) a file outside the archive. Drop every link.
+  find "$XAPK_EXTRACTED_DIR" -type l -exec rm -f {} +
+
   # Show manifest.json if present
-  if [[ -f "$XAPK_EXTRACTED_DIR/manifest.json" ]]; then
+  if [[ -f "$XAPK_EXTRACTED_DIR/manifest.json" && ! -L "$XAPK_EXTRACTED_DIR/manifest.json" ]]; then
     echo "$BUNDLE_FORMAT manifest found:"
-    cat "$XAPK_EXTRACTED_DIR/manifest.json"
+    # Untrusted text: strip control characters (terminal escape sequences).
+    LC_ALL=C tr -d '\000-\010\013-\037\177' < "$XAPK_EXTRACTED_DIR/manifest.json"
     echo
   fi
 
   # Find all APK files inside
   while IFS= read -r -d '' apk_file; do
     XAPK_APK_FILES+=("$apk_file")
-  done < <(find "$XAPK_EXTRACTED_DIR" -name "*.apk" -print0 | sort -z)
+  done < <(find "$XAPK_EXTRACTED_DIR" -type f -name "*.apk" -print0 | sort -z)
 
   if [[ ${#XAPK_APK_FILES[@]} -eq 0 ]]; then
     echo "Error: No APK files found inside $BUNDLE_FORMAT archive." >&2
@@ -493,7 +501,7 @@ print_structure() {
     echo "Top-level packages ($label):"
     while IFS= read -r pkg; do
       [[ -n "$pkg" ]] && packages+=("$pkg")
-    done < <(cd "$src_dir" && find . -mindepth 1 -maxdepth 3 -type d | sed 's#^\./##' | sort)
+    done < <(CDPATH='' cd -- "$src_dir" && find . -mindepth 1 -maxdepth 3 -type d | sed 's#^\./##' | sort)
 
     local limit=${#packages[@]}
     if (( limit > 20 )); then
@@ -640,7 +648,7 @@ if [[ "$IS_APK_BUNDLE" == true ]]; then
   mkdir -p "$OUTPUT_DIR"
 
   # Copy XAPK manifest for reference
-  if [[ -f "$XAPK_EXTRACTED_DIR/manifest.json" ]]; then
+  if [[ -f "$XAPK_EXTRACTED_DIR/manifest.json" && ! -L "$XAPK_EXTRACTED_DIR/manifest.json" ]]; then
     cp "$XAPK_EXTRACTED_DIR/manifest.json" "$OUTPUT_DIR/xapk-manifest.json"
   fi
 
@@ -648,7 +656,7 @@ if [[ "$IS_APK_BUNDLE" == true ]]; then
   obb_files=()
   while IFS= read -r -d '' obb; do
     obb_files+=("$obb")
-  done < <(find "$XAPK_EXTRACTED_DIR" -name "*.obb" -print0 2>/dev/null)
+  done < <(find "$XAPK_EXTRACTED_DIR" -type f -name "*.obb" -print0 2>/dev/null)
   if [[ ${#obb_files[@]} -gt 0 ]]; then
     echo "OBB files found (not decompiled, data-only):"
     for obb in "${obb_files[@]}"; do
