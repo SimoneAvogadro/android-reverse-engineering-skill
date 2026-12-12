@@ -2,7 +2,7 @@
 
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0) [![GitHub stars](https://img.shields.io/github/stars/SimoneAvogadro/android-reverse-engineering-skill?style=social)](https://github.com/SimoneAvogadro/android-reverse-engineering-skill/stargazers) [![GitHub last commit](https://img.shields.io/github/last-commit/SimoneAvogadro/android-reverse-engineering-skill)](https://github.com/SimoneAvogadro/android-reverse-engineering-skill/commits/master)
 
-A Claude Code skill that decompiles Android APK/XAPK/JAR/AAR files and **extracts the HTTP APIs** used by the app — Retrofit endpoints, OkHttp calls, hardcoded URLs, authentication patterns — so you can document and reproduce them without the original source code.
+A Claude Code skill that decompiles Android APK/XAPK/APKS/APKM/JAR/AAR files and **extracts the HTTP APIs** used by the app — Retrofit endpoints, OkHttp calls, hardcoded URLs, authentication patterns — so you can document and reproduce them without the original source code.
 
 > **First-class Kotlin support**: modern Android apps are Kotlin/KMP, heavily obfuscated with R8. This skill recovers the **original Kotlin class names** from metadata R8 cannot strip, and extracts APIs from **Ktor**, **Apollo (GraphQL)** and **Koin** — not just the classic Retrofit/OkHttp stack. See [Kotlin name recovery](#kotlin-name-recovery-r8-deobfuscation) below.
 
@@ -25,13 +25,15 @@ A Claude Code skill that decompiles Android APK/XAPK/JAR/AAR files and **extract
 | Capability | Description |
 |------------|-------------|
 | **Fingerprint first (Phase 0)** | Triage an APK/XAPK in seconds — detect the framework (Flutter / React Native / Cordova / Xamarin / native-Kotlin), HTTP stack, obfuscation level and native libs *before* spending time on a full decompile |
-| **Decompile** | APK, XAPK, JAR, and AAR files using jadx and Fernflower/Vineflower (single engine or side-by-side comparison) |
+| **Decompile** | APK, XAPK/APKS/APKM bundles, JAR, and AAR files using jadx and Fernflower/Vineflower (single engine or side-by-side comparison) |
 | **Query without decompiling** *(optional)* | With [ASC](https://github.com/MG1937/ASC) installed: decode the manifest, list classes, search cross-references or decompile a single class straight from the APK |
 | **Recover Kotlin names** | Rebuild original `*Repository` / `*ViewModel` / `*UseCase` class names from R8-obfuscated binaries using Kotlin metadata that R8 cannot strip |
 | **Extract APIs** | Retrofit, OkHttp, Volley **and modern Kotlin/KMP stacks: Ktor, Apollo (GraphQL), Koin DI** — endpoints, hardcoded URLs, auth headers, tokens and HMAC request-signing schemes |
 | **Trace call flows** | From Activities/Fragments through ViewModels and repositories down to HTTP calls |
 | **Analyze structure** | Manifest, packages, architecture patterns |
 | **Handle obfuscation** | R8-resistant path/URL extraction plus strategies for navigating ProGuard/R8 output |
+
+The decompiler also accepts `.apks` and `.apkm` ZIP bundles, matching the fingerprint script. Each contained APK is decompiled into its own subdirectory, just like XAPK; split APKs without DEX code (resource/ABI-only config splits) are skipped and listed. Both `decompile.sh` and the experimental `decompile.ps1` support these formats.
 
 ## Requirements
 
@@ -222,6 +224,9 @@ Thanks to the contributors who have shaped this skill:
 - [@tajchert](https://github.com/tajchert) — Phase 0 fingerprinting, R8-resistant Kotlin name recovery (`recover-kotlin-names.sh`, `lookup-name.sh`), and Ktor / Apollo / Koin / HMAC extraction patterns (#16)
 - [@philjn](https://github.com/philjn) — Native Windows / PowerShell support (`check-deps.ps1`, `install-dep.ps1`, `decompile.ps1`, `find-api-calls.ps1`) and split/bundled APK detection in `decompile.sh` (#8)
 - [@deswanth12](https://github.com/deswanth12) — ASC (`droidasc`) integration: on-demand APK queries (`asc-query.sh` / `asc-query.ps1`), single-class decompilation and `references/asc-usage.md` (#33, idea from #32 by [@tajchert](https://github.com/tajchert))
+- [@idealistichacker](https://github.com/idealistichacker) — APKS/APKM bundle support through the XAPK workflow (#40), AAR `classes.jar` extraction for Fernflower/Vineflower without dex2jar (#39), Kotlin output from Vineflower accepted as valid (#38), and the offline regression tests in `tests/`
+- [@muhammed-brandzone](https://github.com/muhammed-brandzone) (Muhammed Korkmaz) — DEX-less split APKs skipped instead of aborting XAPK decompilation, and macOS (BSD `find` / `awk`) portability in `decompile.sh` and `find-api-calls.sh` (#31)
+- [@alienwings](https://github.com/alienwings) (hzfanchencan) — macOS system bash 3.2 compatibility in `find-api-calls.sh` and `fingerprint.sh` (#30)
 - [@txhno](https://github.com/txhno) — Migration to the maintained [`ThexXTURBOXx/dex2jar`](https://github.com/ThexXTURBOXx/dex2jar) fork (#12)
 - [@muqiao215](https://github.com/muqiao215) — Decompile partial-success handling, Fernflower timeout safeguard, intermediate-artifact directory (#10)
 - [@kevinaimonster](https://github.com/kevinaimonster) — Chinese localization (`SKILL.md` discovery keywords) (#4)
