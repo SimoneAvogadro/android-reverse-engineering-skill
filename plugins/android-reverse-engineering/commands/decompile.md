@@ -53,6 +53,12 @@ Run the decompile script on the target file. Choose the engine based on the inpu
   bash ${CLAUDE_PLUGIN_ROOT}/skills/android-reverse-engineering/scripts/decompile.sh <file>
   ```
 
+- **Only one specific class is needed** and ASC (`droidasc`, optional) is installed → decompile just that class. This is not a full decompile: the output directory will contain a single file, so do not run the structure analysis or API search on it.
+
+  ```bash
+  bash ${CLAUDE_PLUGIN_ROOT}/skills/android-reverse-engineering/scripts/decompile.sh --engine asc --class <ClassName> <file>
+  ```
+
 - **JAR/AAR** and Fernflower is available → prefer fernflower for better Java output:
 
   ```bash

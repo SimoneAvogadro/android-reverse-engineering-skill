@@ -15,7 +15,8 @@ statistics, or the files you analyze.
 
 Everything the plugin does to your files happens on your machine, with locally
 installed tools (jadx, Vineflower/Fernflower, dex2jar, Apktool, APKEditor,
-smali/baksmali, jq, the Android SDK build-tools, Java):
+smali/baksmali, jq, the Android SDK build-tools, Java, and optionally
+droidasc):
 
 - **Decompiling and searching** (`/decompile`, `find-api-calls`): APK, XAPK,
   JAR, and AAR files are decompiled into a directory you choose.
@@ -59,6 +60,9 @@ for your approval each time):
 - GitHub (`api.github.com`, `github.com`): release metadata and archives for
   jadx, Vineflower, dex2jar, Apktool, APKEditor, smali/baksmali, and jq;
 - Bitbucket (`bitbucket.org`): fallback download for Apktool;
+- the Python Package Index (`pypi.org`, `files.pythonhosted.org`): the
+  optional droidasc tool and its dependencies, at the versions pinned in
+  `droidasc-requirements.txt`;
 - Google (`dl.google.com`): Android SDK build-tools (`zipalign`, `apksigner`)
   and platform-tools (`adb`), only when you explicitly accept the Android SDK
   License Agreement;
@@ -72,8 +76,8 @@ by the script itself for system packages, and the script refuses to run under
 `sudo`. If `sudo` cannot be used non-interactively, the script prints the
 exact command for you to run instead.
 
-Downloads of APKEditor, the Android build-tools, and jq are checked against
-pinned SHA-256 hashes; the other tools are fetched from their official
+Downloads of APKEditor, the Android build-tools, jq, and droidasc (with its
+dependencies) are checked against pinned SHA-256 hashes; the other tools are fetched from their official
 release pages.
 
 These requests go directly to those services and are subject to their own

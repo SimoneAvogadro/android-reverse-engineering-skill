@@ -156,6 +156,16 @@ if (Get-Command adb -ErrorAction SilentlyContinue) {
 # --- jq: never needed on Windows (no INSTALL_*:jq line here) ---
 Write-Host "[OK] jq not required on Windows (PowerShell scripts parse the registry natively)"
 
+# --- Optional: ASC (droidasc) - on-demand APK queries ---
+# Only the installed console script counts. "python -m droidasc" is not probed
+# on purpose: it would run a droidasc\ folder found in the current directory.
+if (Get-Command droidasc -CommandType Application -ErrorAction SilentlyContinue) {
+    Write-Host "[OK] ASC detected (droidasc)"
+} else {
+    Write-Host "[MISSING] ASC (droidasc) not found (optional - on-demand class/manifest/xref queries without a full decompile)"
+    $missingOptional += "asc"
+}
+
 # --- Machine-readable summary ---
 Write-Host ""
 foreach ($dep in $missingRequired) {

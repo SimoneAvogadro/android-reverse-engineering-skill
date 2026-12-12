@@ -2,6 +2,8 @@
 param(
     [Alias('o')]
     [string]$Output,
+    [Alias('c')]
+    [string]$Class,
     [switch]$Deobf,
     [switch]$NoRes,
     [string]$Engine = 'jadx',
@@ -34,15 +36,21 @@ Arguments:
 
 Options:
   -Output DIR       Output directory (default: <filename>-decompiled)
+  -Class CLASS      Decompile only this class (requires -Engine asc)
   -Deobf            Enable deobfuscation of names
   -NoRes            Skip resource decoding (faster, code-only)
-  -Engine ENGINE    Decompiler engine: jadx, fernflower, or both (default: jadx)
+  -Engine ENGINE    Decompiler engine: jadx, fernflower, asc, or both (default: jadx)
   -Help             Show this help message
 
 Engines:
   jadx        Use jadx (default). Handles APK/JAR/AAR natively, decodes resources.
   fernflower  Use Fernflower/Vineflower. Better on complex Java, lambdas, generics.
               For APK files, requires dex2jar as intermediate step.
+  asc         Single-class mode only: decompile one class with ASC (droidasc)
+              without unpacking the APK. Requires -Class and an .apk input.
+              Writes <output>\sources\<package path>\<Class>.java. It does not
+              produce a full source tree: use jadx for that, and asc-query.ps1
+              for on-demand queries (manifest, class list, cross-references).
   both        Run both decompilers side by side for comparison.
               jadx output  -> <output>/jadx/
               fernflower   -> <output>/fernflower/
@@ -52,6 +60,7 @@ Environment:
 
 Examples:
   .\decompile.ps1 app-release.apk
+  .\decompile.ps1 -Engine asc -Class com.example.MainActivity app-release.apk
   .\decompile.ps1 app-bundle.xapk
   .\decompile.ps1 -Engine both -Deobf app-release.apk
   .\decompile.ps1 -Engine fernflower library.jar
@@ -78,8 +87,59 @@ if ($extLower -notin @('apk', 'xapk', 'jar', 'aar')) {
     exit 1
 }
 
-if ($Engine -notin @('jadx', 'fernflower', 'both')) {
-    Write-Host "Error: Unknown engine '$Engine'. Use jadx, fernflower, or both." -ForegroundColor Red
+if ($Engine -notin @('jadx', 'fernflower', 'asc', 'both')) {
+    Write-Host "Error: Unknown engine '$Engine'. Use jadx, fernflower, asc, or both." -ForegroundColor Red
+    exit 1
+}
+
+# --- Normalize and validate a class name for ASC single-class mode ---
+# Accepts dotted (com.example.Foo), slashed (com/example/Foo) or descriptor
+# (Lcom/example/Foo;) form and returns the slash form (com/example/Foo), or
+# $null when the name is not acceptable.
+# The name becomes a file path under sources\ and an argument to droidasc, and
+# it may be copied from APK-controlled data (class lists), so it is checked
+# against a whitelist: no empty or ".." segments, no absolute paths.
+function ConvertTo-AscClassPath {
+    param([string]$Name)
+    if (-not $Name) { return $null }
+    # Strip the descriptor wrapper only when the name really is a descriptor:
+    # "Login" must stay "Login", "LLib/Foo;" must become "Lib/Foo".
+    if ($Name.Length -ge 2 -and $Name.StartsWith('L') -and $Name.EndsWith(';')) {
+        $Name = $Name.Substring(1, $Name.Length - 2)
+    }
+    $Name = $Name.Replace('.', '/')
+    if ($Name -cnotmatch '\A[A-Za-z0-9_$-]+(/[A-Za-z0-9_$-]+)*\z') { return $null }
+    # Windows device names cannot be used as file or directory names.
+    foreach ($seg in $Name.Split('/')) {
+        if ($seg -match '\A(con|prn|aux|nul|com[1-9]|lpt[1-9])\z') { return $null }
+    }
+    return $Name
+}
+
+if ($Engine -eq 'asc') {
+    if (-not $Class) {
+        Write-Host "Error: -Engine asc only supports single-class mode: add -Class <ClassName>." -ForegroundColor Red
+        Write-Host "       For a full decompile use -Engine jadx (the default)." -ForegroundColor Red
+        Write-Host "       For on-demand queries (manifest, class list, cross-references) use asc-query.ps1." -ForegroundColor Red
+        exit 1
+    }
+    if ($extLower -ne 'apk') {
+        Write-Host "Error: -Engine asc works on .apk files only (got .$extLower)." -ForegroundColor Red
+        exit 1
+    }
+    if (-not (ConvertTo-AscClassPath $Class)) {
+        Write-Host "Error: Invalid class name '$Class'." -ForegroundColor Red
+        Write-Host "       Use com.example.Foo, com/example/Foo or Lcom/example/Foo; (letters, digits, _ `$ - only)." -ForegroundColor Red
+        exit 1
+    }
+    if ($Deobf) {
+        Write-Host "Warning: -Deobf has no effect with -Engine asc." -ForegroundColor Yellow
+    }
+    if ($NoRes) {
+        Write-Host "Warning: -NoRes has no effect with -Engine asc (resources are never decoded)." -ForegroundColor Yellow
+    }
+} elseif ($Class) {
+    Write-Host "Error: -Class is only supported with -Engine asc (engine is '$Engine')." -ForegroundColor Red
     exit 1
 }
 
@@ -241,6 +301,79 @@ function Invoke-Fernflower {
     return $true
 }
 
+# --- Locate ASC ---
+# Only the installed droidasc console script is accepted. "python -m droidasc"
+# is deliberately not probed: with -m Python puts the current directory first
+# on sys.path, so a droidasc\ folder planted in the working directory (often
+# untrusted material in a reverse-engineering session) would be executed.
+function Find-Asc {
+    $cmd = Get-Command droidasc -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($cmd) { return $cmd.Path }
+    return $null
+}
+
+# --- ASC single-class decompilation ---
+# Returns $true on success. Everything else is written to the host, so the
+# return value is the only pipeline output.
+function Invoke-Asc {
+    param([string]$OutDir, [string]$FileAbs)
+
+    $ascBin = Find-Asc
+    if (-not $ascBin) {
+        Write-Host "Error: ASC (droidasc) is not installed or not in PATH." -ForegroundColor Red
+        Write-Host "Run: install-dep.ps1 asc" -ForegroundColor Yellow
+        return $false
+    }
+
+    $classPath = ConvertTo-AscClassPath $Class
+    if (-not $classPath) {
+        Write-Host "Error: Invalid class name '$Class'." -ForegroundColor Red
+        return $false
+    }
+
+    $srcDir = Join-Path $OutDir 'sources'
+    New-Item -ItemType Directory -Path $srcDir -Force | Out-Null
+    $srcFull = (Resolve-Path -LiteralPath $srcDir).Path.TrimEnd('\')
+    $outFile = [IO.Path]::GetFullPath((Join-Path $srcFull ($classPath.Replace('/', '\') + '.java')))
+
+    # The whitelist already rules out traversal; this also covers a pre-existing
+    # output tree with links pointing outside sources\.
+    $inside = $outFile.StartsWith($srcFull + '\', [StringComparison]::OrdinalIgnoreCase)
+    if ($inside) {
+        $parent = Split-Path -Parent $outFile
+        New-Item -ItemType Directory -Path $parent -Force | Out-Null
+        $dir = Get-Item -LiteralPath $parent -Force
+        while ($dir -and $dir.FullName.Length -gt $srcFull.Length) {
+            if ($dir.Attributes -band [IO.FileAttributes]::ReparsePoint) { $inside = $false; break }
+            $dir = $dir.Parent
+        }
+        if ($inside -and (Test-Path -LiteralPath $outFile)) {
+            if ((Get-Item -LiteralPath $outFile -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { $inside = $false }
+        }
+    }
+    if (-not $inside) {
+        Write-Host "Error: Refusing to write outside ${srcDir}: $outFile" -ForegroundColor Red
+        return $false
+    }
+
+    Write-Host "Running: droidasc getclass L$classPath; on $FileAbs"
+    # The class is always passed in descriptor form, so it can never be read as
+    # an option. droidasc also prints the source to stdout: keep only the file.
+    & $ascBin getclass -o $outFile '--' $FileAbs "L$classPath;" | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "Error: ASC failed to decompile class '$Class'." -ForegroundColor Red
+        return $false
+    }
+    if (-not (Test-Path -LiteralPath $outFile) -or (Get-Item -LiteralPath $outFile).Length -eq 0) {
+        Write-Host "Error: ASC produced no output for class '$Class'." -ForegroundColor Red
+        return $false
+    }
+
+    Write-Host "Class decompiled to: $outFile"
+    Write-Host "Note: this is a single class, not a full source tree."
+    return $true
+}
+
 # --- Summary helper ---
 function Show-Structure {
     param([string]$SrcDir, [string]$Label)
@@ -272,6 +405,11 @@ function Invoke-DecompileSingle {
         'fernflower' {
             Invoke-Fernflower -OutDir $OutDir -FileAbs $FileAbs -FileExt $fileExt
             Show-Structure (Join-Path $OutDir 'sources') 'fernflower'
+        }
+        'asc' {
+            if (-not (Invoke-Asc -OutDir $OutDir -FileAbs $FileAbs)) {
+                exit 1
+            }
         }
         'both' {
             Write-Host "--- Pass 1: jadx ---"

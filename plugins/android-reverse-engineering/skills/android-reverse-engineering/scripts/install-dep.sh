@@ -3,7 +3,7 @@
 # Usage: install-dep.sh <dependency> [--accept-android-sdk-license]
 # Run it as your own user, not with sudo: per-user tools go to ~/.local and
 # system packages are installed through sudo by the script itself.
-# Dependencies: java, jadx, vineflower, dex2jar, apktool, apkeditor, build-tools, adb, smali, apksigner, zip, jq
+# Dependencies: java, jadx, vineflower, dex2jar, apktool, apkeditor, build-tools, adb, smali, apksigner, zip, jq, asc
 # Compound: neutralize-all (java + apktool + apkeditor + build-tools + zip; jq optional, never fails it)
 #
 # Exit codes:
@@ -42,6 +42,7 @@ Available dependencies:
   zip          zip archiver (needed for XAPK rebuild)
   jq           jq >= 1.6 JSON processor (optional: the SDK audit scripts read the
                registry with it; package manager, else a pinned static binary in ~/.local/bin)
+  asc          ASC (droidasc) for on-demand APK queries (pinned release, own venv)
 
 Compound targets:
   neutralize-all   Install all SDK neutralizer deps (java, apktool, apkeditor, build-tools, zip)
@@ -1227,6 +1228,81 @@ install_neutralize_all() {
   ok "All SDK Neutralizer dependencies installed."
 }
 
+# ASC (droidasc) is a Python package. It is installed into its own virtual
+# environment from the lock file next to this script, with hash checking, so
+# only the exact reviewed release (and dependencies) can be installed. It is
+# never upgraded automatically: bump droidasc-requirements.txt to move forward.
+install_asc() {
+  if command -v droidasc &>/dev/null; then
+    ok "ASC (droidasc) already installed"
+    return 0
+  fi
+
+  local script_dir req_file
+  script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  req_file="$script_dir/droidasc-requirements.txt"
+  if [[ ! -f "$req_file" ]]; then
+    fail "Lock file not found: $req_file"
+    exit 1
+  fi
+
+  local venv_dir="$HOME/.local/share/android-re/droidasc-venv"
+
+  # Python is always started from an empty directory and in isolated mode (-I):
+  # the current directory may hold untrusted files, and -c / -m would otherwise
+  # import modules from it.
+  local safe_dir
+  safe_dir=$(mktemp -d "${TMPDIR:-/tmp}/droidasc-install-XXXXXX")
+
+  local py="" cand
+  for cand in python3 python; do
+    if command -v "$cand" &>/dev/null &&
+       (cd "$safe_dir" && "$cand" -I -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)') &>/dev/null; then
+      py="$(command -v "$cand")"
+      break
+    fi
+  done
+
+  local installed=false
+  if [[ -n "$py" ]] && (cd "$safe_dir" && "$py" -I -c 'import venv, ensurepip') &>/dev/null; then
+    info "Installing ASC (droidasc, pinned and hash-checked) into $venv_dir ..."
+    if (cd "$safe_dir" && "$py" -I -m venv --clear "$venv_dir") &&
+       (cd "$safe_dir" && "$venv_dir/bin/python" -I -m pip install --disable-pip-version-check --no-input \
+          --require-hashes -r "$req_file"); then
+      installed=true
+    fi
+  elif command -v uv &>/dev/null; then
+    info "Installing ASC (droidasc, pinned and hash-checked) into $venv_dir with uv ..."
+    if (cd "$safe_dir" && uv venv --quiet --clear --python "${py:->=3.10}" "$venv_dir") &&
+       (cd "$safe_dir" && uv pip install --quiet --python "$venv_dir/bin/python" \
+          --require-hashes -r "$req_file"); then
+      installed=true
+    fi
+  else
+    rmdir "$safe_dir" 2>/dev/null || true
+    manual "droidasc needs Python 3.10+ with the venv module (Debian/Ubuntu: sudo apt-get install python3-venv), or uv (https://docs.astral.sh/uv/). Then run: install-dep.sh asc"
+  fi
+  rmdir "$safe_dir" 2>/dev/null || true
+
+  if [[ "$installed" != true || ! -x "$venv_dir/bin/droidasc" ]]; then
+    fail "ASC (droidasc) installation failed."
+    exit 1
+  fi
+
+  mkdir -p "$HOME/.local/bin"
+  ln -sf "$venv_dir/bin/droidasc" "$HOME/.local/bin/droidasc"
+  export PATH="$HOME/.local/bin:$PATH"
+  add_to_profile 'export PATH="$HOME/.local/bin:$PATH"'
+
+  local version
+  if version=$("$HOME/.local/bin/droidasc" --version 2>/dev/null); then
+    ok "ASC (droidasc $version) installed: $HOME/.local/bin/droidasc"
+  else
+    fail "droidasc was installed but does not run: $HOME/.local/bin/droidasc"
+    exit 1
+  fi
+}
+
 # =====================================================================
 # Dispatch
 # =====================================================================
@@ -1246,10 +1322,11 @@ case "$DEP" in
   apksigner)   install_apksigner ;;
   zip)         install_zip ;;
   jq)          install_jq ;;
+  asc|droidasc) install_asc ;;
   neutralize-all)  install_neutralize_all ;;
   *)
     echo "Error: Unknown dependency '$DEP'" >&2
-    echo "Available: java, jadx, vineflower, dex2jar, apktool, apkeditor, build-tools, adb, smali, apksigner, zip, jq" >&2
+    echo "Available: java, jadx, vineflower, dex2jar, apktool, apkeditor, build-tools, adb, smali, apksigner, zip, asc, jq" >&2
     echo "Compound: neutralize-all" >&2
     exit 1
     ;;

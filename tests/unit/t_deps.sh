@@ -370,6 +370,11 @@ run_ck() {
     PATH="$3:$FCK:$BASEPATH" "$BASH_BIN" "$2" </dev/null >"$tmp/$1/out" 2>"$tmp/$1/err"
   echo $? >"$tmp/$1/rc"
 }
+# ASC (droidasc) is an optional dependency added after $ARE_BASE_COMMIT: a fake one on
+# PATH keeps the optional-missing count equal to the baseline; its [OK] line is filtered.
+mkexe "$FCK/droidasc" '#!/bin/sh
+exit 0'
+L_ASC_OK="[OK] ASC detected (droidasc)"
 FJAVA11=$tmp/fjava11
 mkexe "$FJAVA11/java" '#!/bin/sh
 echo "openjdk version \"11.0.2\" 2019-01-15" >&2'
@@ -398,7 +403,7 @@ for tool in cd cnd; do
     assert_eq "" "$(grep -x 'INSTALL_REQUIRED:jq' "$o")" "$name ($mode): never INSTALL_REQUIRED:jq"
     if [ "$mode" = ok ]; then
       assert_eq 0 "$(count_x "$o" INSTALL_OPTIONAL:jq)" "$name ($mode): no INSTALL_OPTIONAL:jq"
-      grep -vxF -- "$want" "$o" | replace_literal "$S/" "$OLD/skills/" |
+      grep -vxF -- "$want" "$o" | grep -vxF -- "$L_ASC_OK" | replace_literal "$S/" "$OLD/skills/" |
         replace_literal "$tmp/$tool-$mode/home/" "$tmp/$tool-$mode-old/home/" >"$o.nojq"
       assert_files_eq "$tmp/$tool-$mode-old/out" "$o.nojq" "$name ($mode): output == $ARE_BASE_COMMIT plus the [OK] jq line"
     else
@@ -485,9 +490,11 @@ EOF
     assert_true "$name: '$want'" has_line "$o" "$want"
     assert_eq "" "$(grep 'INSTALL_.*:jq' "$o")" "$name: no INSTALL_*:jq line (I20)"
     assert_eq "$(rc_of "ps-$name-old")" "$(rc_of "ps-$name")" "$name: exit code unchanged (rc $(rc_of "ps-$name-old"))"
-    assert_eq "$(grep '^INSTALL_' "$tmp/ps-$name-old/out.lf")" "$(grep '^INSTALL_' "$o")" "$name: INSTALL_* lines unchanged"
+    assert_eq "$(grep '^INSTALL_' "$tmp/ps-$name-old/out.lf")" "$(grep '^INSTALL_' "$o" | grep -vx 'INSTALL_OPTIONAL:asc')" "$name: INSTALL_* lines unchanged (apart from the optional asc)"
   done
-  grep -vxF -- "[OK] jq not required on Windows (PowerShell scripts parse the registry natively)" "$tmp/ps-check-deps.ps1/out.lf" >"$tmp/ps-cd.nojq"
+  # droidasc is not installed on the Windows side: drop its [MISSING] / INSTALL_OPTIONAL lines too
+  grep -vxF -- "[OK] jq not required on Windows (PowerShell scripts parse the registry natively)" "$tmp/ps-check-deps.ps1/out.lf" |
+    grep -v -e '^\[MISSING\] ASC (droidasc) not found ' -e '^\[OK\] ASC detected (droidasc)$' -e '^INSTALL_OPTIONAL:asc$' >"$tmp/ps-cd.nojq"
   assert_files_eq "$tmp/ps-check-deps.ps1-old/out.lf" "$tmp/ps-cd.nojq" "check-deps.ps1: output == $ARE_BASE_COMMIT plus the [OK] jq line"
   run_ps ps-id-jq "$SCR/install-dep.ps1" jq
   assert_eq 0 "$(rc_of ps-id-jq)" "install-dep.ps1 jq: rc 0"
