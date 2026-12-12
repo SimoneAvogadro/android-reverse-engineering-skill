@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # install-dep.sh — Install a single dependency for Android reverse engineering
 # Usage: install-dep.sh <dependency>
-# Dependencies: java, jadx, vineflower, dex2jar, apktool, adb
+# Dependencies: java, jadx, vineflower, dex2jar, apktool, adb, asc
 #
 # Exit codes:
 #   0 — installed successfully
@@ -22,7 +22,7 @@ Available dependencies:
   dex2jar      DEX to JAR converter
   apktool      Android resource decoder
   adb          Android Debug Bridge
-  asc          ASC (Android Source Code) decompiler (pip install droidasc)
+  asc          ASC (droidasc) for on-demand APK queries (pinned release, own venv)
 
 The script detects your OS and package manager, then:
   - Installs directly if possible (brew, or user-local install)
@@ -430,40 +430,78 @@ install_adb() {
   fi
 }
 
+# ASC (droidasc) is a Python package. It is installed into its own virtual
+# environment from the lock file next to this script, with hash checking, so
+# only the exact reviewed release (and dependencies) can be installed. It is
+# never upgraded automatically: bump droidasc-requirements.txt to move forward.
 install_asc() {
-  if command -v droidasc &>/dev/null || command -v rust_ASC &>/dev/null; then
-    ok "ASC already installed"
+  if command -v droidasc &>/dev/null; then
+    ok "ASC (droidasc) already installed"
     return 0
   fi
 
-  info "Installing ASC (droidasc) via pip..."
-  local pip_cmd=""
-  if command -v pip3 &>/dev/null; then
-    pip_cmd="pip3"
-  elif command -v pip &>/dev/null; then
-    pip_cmd="pip"
-  elif command -v python3 &>/dev/null; then
-    pip_cmd="python3 -m pip"
-  elif command -v python &>/dev/null; then
-    pip_cmd="python -m pip"
+  local script_dir req_file
+  script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  req_file="$script_dir/droidasc-requirements.txt"
+  if [[ ! -f "$req_file" ]]; then
+    fail "Lock file not found: $req_file"
+    exit 1
   fi
 
-  if [[ -n "$pip_cmd" ]]; then
-    $pip_cmd install --upgrade droidasc
-  else
-    manual "Python 3 and pip are required to install droidasc. Run: pip install droidasc or compile rust_ASC from https://github.com/MG1937/rust_ASC"
-  fi
+  local venv_dir="$HOME/.local/share/android-re/droidasc-venv"
 
-  if command -v droidasc &>/dev/null || command -v rust_ASC &>/dev/null || python3 -m droidasc --help &>/dev/null; then
-    ok "ASC installed successfully"
-  else
-    if [[ -f "$HOME/.local/bin/droidasc" ]]; then
-      export PATH="$HOME/.local/bin:$PATH"
-      add_to_profile 'export PATH="$HOME/.local/bin:$PATH"'
-      ok "ASC installed to $HOME/.local/bin"
-    else
-      info "droidasc installed via pip. Ensure your Python user scripts directory (e.g. ~/.local/bin) is in PATH."
+  # Python is always started from an empty directory and in isolated mode (-I):
+  # the current directory may hold untrusted files, and -c / -m would otherwise
+  # import modules from it.
+  local safe_dir
+  safe_dir=$(mktemp -d "${TMPDIR:-/tmp}/droidasc-install-XXXXXX")
+
+  local py="" cand
+  for cand in python3 python; do
+    if command -v "$cand" &>/dev/null &&
+       (cd "$safe_dir" && "$cand" -I -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)') &>/dev/null; then
+      py="$(command -v "$cand")"
+      break
     fi
+  done
+
+  local installed=false
+  if [[ -n "$py" ]] && (cd "$safe_dir" && "$py" -I -c 'import venv, ensurepip') &>/dev/null; then
+    info "Installing ASC (droidasc, pinned and hash-checked) into $venv_dir ..."
+    if (cd "$safe_dir" && "$py" -I -m venv --clear "$venv_dir") &&
+       (cd "$safe_dir" && "$venv_dir/bin/python" -I -m pip install --disable-pip-version-check --no-input \
+          --require-hashes -r "$req_file"); then
+      installed=true
+    fi
+  elif command -v uv &>/dev/null; then
+    info "Installing ASC (droidasc, pinned and hash-checked) into $venv_dir with uv ..."
+    if (cd "$safe_dir" && uv venv --quiet --clear --python "${py:->=3.10}" "$venv_dir") &&
+       (cd "$safe_dir" && uv pip install --quiet --python "$venv_dir/bin/python" \
+          --require-hashes -r "$req_file"); then
+      installed=true
+    fi
+  else
+    rmdir "$safe_dir" 2>/dev/null || true
+    manual "droidasc needs Python 3.10+ with the venv module (Debian/Ubuntu: sudo apt-get install python3-venv), or uv (https://docs.astral.sh/uv/). Then run: install-dep.sh asc"
+  fi
+  rmdir "$safe_dir" 2>/dev/null || true
+
+  if [[ "$installed" != true || ! -x "$venv_dir/bin/droidasc" ]]; then
+    fail "ASC (droidasc) installation failed."
+    exit 1
+  fi
+
+  mkdir -p "$HOME/.local/bin"
+  ln -sf "$venv_dir/bin/droidasc" "$HOME/.local/bin/droidasc"
+  export PATH="$HOME/.local/bin:$PATH"
+  add_to_profile 'export PATH="$HOME/.local/bin:$PATH"'
+
+  local version
+  if version=$("$HOME/.local/bin/droidasc" --version 2>/dev/null); then
+    ok "ASC (droidasc $version) installed: $HOME/.local/bin/droidasc"
+  else
+    fail "droidasc was installed but does not run: $HOME/.local/bin/droidasc"
+    exit 1
   fi
 }
 
