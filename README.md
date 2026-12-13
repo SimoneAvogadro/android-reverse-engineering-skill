@@ -13,6 +13,7 @@ A Claude Code skill that decompiles Android APK/XAPK/APKS/APKM/JAR/AAR files, **
 - [What it does](#what-it-does)
 - [Requirements](#requirements)
 - [Installation](#installation)
+- [OpenCode support](#opencode-support)
 - [Usage](#usage)
 - [Repository Structure](#repository-structure)
 - [References](#references)
@@ -112,6 +113,24 @@ Then in Claude Code:
 /plugin marketplace add /path/to/android-reverse-engineering-skill
 /plugin install android-reverse-engineering@android-reverse-engineering-skill
 ```
+
+## OpenCode support
+
+The skill also works with [opencode](https://opencode.ai), which supports the
+same `SKILL.md` Agent Skills format. Install it with:
+
+```bash
+bash opencode/install.sh              # global (~/.config/opencode)
+bash opencode/install.sh --project    # current project only (./.opencode)
+```
+
+On Windows use `.\opencode\install.ps1` (same options: `-Project`).
+
+This installs the skill and a `/decompile` command, rewriting the
+Claude Code plugin's `${CLAUDE_PLUGIN_ROOT}` path references to the relative
+form opencode resolves. See [opencode/README.md](opencode/README.md) for
+details, verification steps and the optional permission rules (one per
+script, no wildcard paths).
 
 ## Usage
 
