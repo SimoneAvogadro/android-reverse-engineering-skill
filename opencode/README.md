@@ -101,7 +101,8 @@ git pull && bash opencode/install.sh                # update
 The Claude Code SKILL.md references its scripts through the
 `${CLAUDE_PLUGIN_ROOT}` variable, which only exists inside Claude Code
 plugins. opencode instead resolves paths written in a `SKILL.md` relative to
-the directory containing it. `opencode/install.sh` therefore:
+the directory containing it. `opencode/install.sh` (which runs the shared
+`tools/install-skills.sh`, also used for [Cursor](../cursor/README.md)) therefore:
 
 1. Copies `plugins/.../skills/android-reverse-engineering/` (SKILL.md, scripts, references) to the opencode skills directory.
 2. Rewrites every `${CLAUDE_PLUGIN_ROOT}/skills/android-reverse-engineering/…` reference to the relative `scripts/…` / `references/…` form.
