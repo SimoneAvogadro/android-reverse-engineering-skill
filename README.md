@@ -87,10 +87,13 @@ bash opencode/install.sh              # global (~/.config/opencode)
 bash opencode/install.sh --project    # current project only (./.opencode)
 ```
 
+On Windows use `.\opencode\install.ps1` (same options: `-Project`).
+
 This installs the skill and a `/decompile` command, rewriting the
 Claude Code plugin's `${CLAUDE_PLUGIN_ROOT}` path references to the relative
 form opencode resolves. See [opencode/README.md](opencode/README.md) for
-details, verification steps and permission configuration.
+details, verification steps and the optional permission rules (one per
+script, no wildcard paths).
 
 ## Usage
 
