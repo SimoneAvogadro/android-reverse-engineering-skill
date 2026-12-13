@@ -8,12 +8,15 @@ A Claude Code skill that decompiles Android APK/XAPK/APKS/APKM/JAR/AAR files and
 
 > **Windows / PowerShell support (experimental)**: The `*.ps1` scripts alongside the bash ones are a recent community contribution, still being stabilised. For any issues please open an issue on **this** repository (not on the contributors' upstream forks): the PowerShell scripts are maintained here by [@SimoneAvogadro](https://github.com/SimoneAvogadro).
 
+> **Other coding agents**: besides Claude Code, the skill can be installed for [opencode](#opencode-support) and [Cursor](#cursor-support) with the installers in `opencode/` and `cursor/`.
+
 ## Table of Contents
 
 - [What it does](#what-it-does)
 - [Requirements](#requirements)
 - [Installation](#installation)
 - [OpenCode support](#opencode-support)
+- [Cursor support](#cursor-support)
 - [Usage](#usage)
 - [Repository Structure](#repository-structure)
 - [References](#references)
@@ -94,6 +97,22 @@ Claude Code plugin's `${CLAUDE_PLUGIN_ROOT}` path references to the relative
 form opencode resolves. See [opencode/README.md](opencode/README.md) for
 details, verification steps and the optional permission rules (one per
 script, no wildcard paths).
+
+## Cursor support
+
+The skill also works with Cursor, which supports the same `SKILL.md` Agent
+Skills format. Install it with:
+
+```bash
+bash cursor/install.sh              # global (~/.cursor/skills)
+bash cursor/install.sh --project    # current project only (./.cursor/skills)
+```
+
+On Windows use `.\cursor\install.ps1` (same options: `-Project`).
+
+This installs the skill only (Cursor needs no separate command), with the
+same path rewriting as for opencode. No permission setting is changed. See
+[cursor/README.md](cursor/README.md) for details.
 
 ## Usage
 
@@ -223,6 +242,16 @@ android-reverse-engineering-skill/
 │       │           └── find-api-calls.ps1
 │       └── commands/
 │           └── decompile.md                # /decompile slash command
+├── opencode/                               # opencode support (see opencode/README.md)
+│   ├── install.sh / install.ps1            # entry points of tools/install-skills
+│   ├── command/decompile.md                # /decompile in opencode's command format
+│   └── README.md
+├── cursor/                                 # Cursor support (see cursor/README.md)
+│   ├── install.sh / install.ps1            # entry points of tools/install-skills
+│   └── README.md
+├── tools/
+│   └── install-skills.sh / .ps1            # shared installer for opencode and Cursor
+├── tests/                                  # development tests (not shipped with the plugin)
 ├── LICENSE
 └── README.md
 ```
