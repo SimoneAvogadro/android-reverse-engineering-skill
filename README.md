@@ -14,6 +14,7 @@ A Claude Code skill that decompiles Android APK/XAPK/APKS/APKM/JAR/AAR files, **
 - [Requirements](#requirements)
 - [Installation](#installation)
 - [OpenCode support](#opencode-support)
+- [Cursor support](#cursor-support)
 - [Usage](#usage)
 - [Repository Structure](#repository-structure)
 - [References](#references)
@@ -133,6 +134,22 @@ Claude Code plugin's `${CLAUDE_PLUGIN_ROOT}` path references to the relative
 form opencode resolves. See [opencode/README.md](opencode/README.md) for
 details, verification steps and the optional permission rules (one per
 script, no wildcard paths).
+
+## Cursor support
+
+The skills also work with Cursor, which supports the same `SKILL.md` Agent
+Skills format. Install them with:
+
+```bash
+bash cursor/install.sh              # global (~/.cursor/skills)
+bash cursor/install.sh --project    # current project only (./.cursor/skills)
+```
+
+On Windows use `.\cursor\install.ps1` (same options: `-Project`).
+
+This installs the four skills only (Cursor needs no separate commands), with
+the same path rewriting as for opencode. No permission setting is changed.
+See [cursor/README.md](cursor/README.md) for details.
 
 ## Usage
 

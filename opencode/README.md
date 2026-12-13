@@ -126,7 +126,9 @@ from `opencode.json` by hand if you added them.
 The Claude Code skills reference their scripts through the
 `${CLAUDE_PLUGIN_ROOT}` variable, which only exists inside Claude Code
 plugins. opencode instead resolves paths written in a `SKILL.md` relative to
-the directory containing it. The installer therefore:
+the directory containing it. The installer (`opencode/install.sh`, which runs
+the shared `tools/install-skills.sh`, also used for [Cursor](../cursor/README.md))
+therefore:
 
 1. Copies every skill of `plugins/android-reverse-engineering/skills/` (SKILL.md, scripts, references, and the SDK registry of `sdk-neutralizer`) to the opencode skills directory.
 2. Rewrites every `${CLAUDE_PLUGIN_ROOT}/skills/<skill>/...` reference: the files of the skill itself become `scripts/...` / `references/...`; the files of another skill become `../<skill>/...`.
