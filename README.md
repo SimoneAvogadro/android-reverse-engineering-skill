@@ -116,8 +116,8 @@ Then in Claude Code:
 
 ## OpenCode support
 
-The skill also works with [opencode](https://opencode.ai), which supports the
-same `SKILL.md` Agent Skills format. Install it with:
+The skills also work with [opencode](https://opencode.ai), which supports the
+same `SKILL.md` Agent Skills format. Install them with:
 
 ```bash
 bash opencode/install.sh              # global (~/.config/opencode)
@@ -126,7 +126,9 @@ bash opencode/install.sh --project    # current project only (./.opencode)
 
 On Windows use `.\opencode\install.ps1` (same options: `-Project`).
 
-This installs the skill and a `/decompile` command, rewriting the
+This installs the four skills (`android-reverse-engineering`,
+`tracker-analysis`, `ad-analysis`, `sdk-neutralizer`) and the `/decompile`,
+`/find-trackers`, `/find-ads` and `/neutralize` commands, rewriting the
 Claude Code plugin's `${CLAUDE_PLUGIN_ROOT}` path references to the relative
 form opencode resolves. See [opencode/README.md](opencode/README.md) for
 details, verification steps and the optional permission rules (one per
