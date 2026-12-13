@@ -24,10 +24,20 @@ Write-Host ""
 $javaOk = $false
 $javaBin = Get-Command java -ErrorAction SilentlyContinue
 if ($javaBin) {
-    $origEAP = $ErrorActionPreference
+    # java -version writes to stderr: under 'Stop' PS 5.1 turns that into a terminating
+    # NativeCommandError, so run it with 'Continue'
+    $prevEap = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
-    $javaVersionOutput = & java -version 2>&1 | Select-Object -First 1
-    $ErrorActionPreference = $origEAP
+    try {
+        # skip the "Picked up _JAVA_OPTIONS/JAVA_TOOL_OPTIONS: ..." notice the JVM prints first
+        $javaLines = @(& java -version 2>&1 | ForEach-Object { "$_" })
+        $javaVersionOutput = $javaLines | Where-Object { $_ -match ' version "' } | Select-Object -First 1
+        if (-not $javaVersionOutput) { $javaVersionOutput = $javaLines | Select-Object -First 1 }
+    } catch {
+        $javaVersionOutput = "$_"
+    } finally {
+        $ErrorActionPreference = $prevEap
+    }
     $javaVersionStr = "$javaVersionOutput"
     if ($javaVersionStr -match '"(\d+)') {
         $javaVersion = [int]$Matches[1]
