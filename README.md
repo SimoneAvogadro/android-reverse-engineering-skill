@@ -8,6 +8,8 @@ A Claude Code skill that decompiles Android APK/XAPK/APKS/APKM/JAR/AAR files, **
 
 > **Windows / PowerShell support (experimental)**: The `*.ps1` scripts alongside the bash ones are a recent community contribution, still being stabilised. For any issues please open an issue on **this** repository (not on the contributors' upstream forks): the PowerShell scripts are maintained here by [@SimoneAvogadro](https://github.com/SimoneAvogadro).
 
+> **Other coding agents**: besides Claude Code, the skills can be installed for [opencode](#opencode-support) and [Cursor](#cursor-support) with the installers in `opencode/` and `cursor/`.
+
 ## Table of Contents
 
 - [What it does](#what-it-does)
@@ -392,6 +394,15 @@ android-reverse-engineering-skill/
 │           ├── find-trackers.md            # /find-trackers slash command
 │           ├── find-ads.md                 # /find-ads slash command
 │           └── neutralize.md               # /neutralize slash command
+├── opencode/                           # opencode support (see opencode/README.md)
+│   ├── install.sh / install.ps1        # entry points of tools/install-skills
+│   ├── command/                        # /decompile, /find-trackers, /find-ads, /neutralize in opencode's command format
+│   └── README.md
+├── cursor/                             # Cursor support (see cursor/README.md)
+│   ├── install.sh / install.ps1        # entry points of tools/install-skills
+│   └── README.md
+├── tools/
+│   └── install-skills.sh / .ps1        # shared installer for opencode and Cursor
 ├── tests/                              # dev-only test harness (not shipped): tests/run.sh quick|full
 ├── LICENSE
 └── README.md
