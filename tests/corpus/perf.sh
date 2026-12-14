@@ -14,8 +14,7 @@ set -uo pipefail
 . "$(cd "$(dirname "$0")/.." && pwd)/lib/common.sh"
 export LC_ALL=C
 
-HOMEP=$(dirname "$ARE_WORKSPACE")
-ARE_JADX_EXTRA=${ARE_JADX_EXTRA:-app6=$HOMEP/local/app6-decompiled|app9=$HOMEP/local/app9-decompiled}
+ARE_JADX_EXTRA=${ARE_JADX_EXTRA:-$(corpus_jadx_extra)}
 extra() { printf '%s\n' "$ARE_JADX_EXTRA" | tr '|' '\n' | awk -v a="$1" 'index($0, a "=") == 1 { print substr($0, length(a) + 2); exit }'; }
 FT=$S/tracker-analysis/scripts/find-trackers.sh
 FA=$S/ad-analysis/scripts/find-ads.sh

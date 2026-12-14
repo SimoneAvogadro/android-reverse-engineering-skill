@@ -4,7 +4,10 @@
 # tests/golden/find/<app>.<tool>.tsv, committed with the engine (DESIGN 10, commit 8), so
 # that any change of the audit's verdicts, evidence or calls is a visible diff. The --tsv
 # rows carry no input path (paths are relative to the input), so no normalization is needed.
-# ARE_UPDATE_EXPECTED=1 rewrites the goldens (review the diff before committing).
+# A golden whose rows would name an app's own code (its package is in the file paths) is not
+# versioned: it lives in $ARE_GOLD/find-local/<app>.<tool>.tsv, which wins over the repo
+# copy; where neither exists, that check is skipped with a note.
+# ARE_UPDATE_EXPECTED=1 rewrites the goldens where they are (review the diff before committing).
 # An app without a pristine decode is skipped with a note; none at all -> SKIP.
 # requires: NS/sdk-audit.sh S/tracker-analysis/scripts/find-trackers.sh S/ad-analysis/scripts/find-ads.sh
 # requires: cmd: have_jq16
@@ -13,6 +16,7 @@ set -uo pipefail
 export LC_ALL=C
 
 GD=$TESTS_DIR/golden/find
+GL=$ARE_GOLD/find-local
 FT=$S/tracker-analysis/scripts/find-trackers.sh
 FA=$S/ad-analysis/scripts/find-ads.sh
 mktemp_dir tmp
@@ -26,9 +30,11 @@ for a in app1 app2 app3 app4 app5 app6 app7 app8 app9; do
     run_bash "$tool" "$d" --tsv >"$tmp/$a.$tn.tsv" 2>"$tmp/$a.$tn.err"
     assert_eq 0 "$?" "$a $tn --tsv: rc 0"
     n=$((n + 1))
-    if [ "${ARE_UPDATE_EXPECTED:-0}" = 1 ]; then cp "$tmp/$a.$tn.tsv" "$GD/$a.$tn.tsv"; continue; fi
-    if [ -f "$GD/$a.$tn.tsv" ]; then assert_files_eq "$GD/$a.$tn.tsv" "$tmp/$a.$tn.tsv" "$a $tn --tsv == golden/find/$a.$tn.tsv"
-    else _T_CHECKS=$((_T_CHECKS + 1)); fail_check "missing golden/find/$a.$tn.tsv"; fi
+    g=$GD/$a.$tn.tsv
+    [ -f "$GL/$a.$tn.tsv" ] && g=$GL/$a.$tn.tsv
+    if [ "${ARE_UPDATE_EXPECTED:-0}" = 1 ]; then cp "$tmp/$a.$tn.tsv" "$g"; continue; fi
+    if [ -f "$g" ]; then assert_files_eq "$g" "$tmp/$a.$tn.tsv" "$a $tn --tsv == ${g#"$TESTS_DIR/"}"
+    else echo "note: no golden for $a $tn (neither golden/find nor $GL): not compared"; fi
   done
 done
 [ "$n" -gt 0 ] || skip "no pristine decode (ARE_PRISTINE=$ARE_PRISTINE)"

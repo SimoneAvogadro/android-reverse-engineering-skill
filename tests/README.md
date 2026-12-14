@@ -46,7 +46,7 @@ Before committing a registry change: `tests/run.sh quick`, `tests/run.sh golden`
 | `corpus/marker-verify.sh`, `corpus/marker-allowlist.tsv` | T-MARKER (DESIGN 3.1 R4): every `detection.marker_classes` item has its class file in the main smali dirs of at least one corpus app where the ground truth (`$ARE_GROUND_TRUTH`, default `registry-unification/ground-truth.json`) has that SDK, else a reviewed allowlist row with a reason; corpus tree per app = `$ARE_PRISTINE/<app>`, else `$ARE_CORPUS/<app>-decoded`, else the ground truth's `decoded_dir` |
 | `unit/t_cli.sh`, `unit/t_layouts.sh`, `unit/t_pitfalls.sh`, `unit/t_tokens.sh` | the audit engine `sdk-audit.sh` behind `find-trackers.sh` / `find-ads.sh`: every historical flag, option normalization, exit codes 0/1/2 (`t_cli`); the five input layouts and their expected outputs `fixtures/expected/layouts/` (`t_layouts`, fixture `fixtures/make-layouts.sh`; also the PowerShell twins `find-*.ps1` on the same expected files, through `\\wsl.localhost` and a drive-letter copy, when PowerShell is reachable); the legacy false positives/negatives (`t_pitfalls`); T-TOKENS: every regex alternative of the legacy scripts has a resolvable home in `fixtures/legacy-tokens.tsv` (`t_tokens`) |
 | `corpus/groundtruth.sh`, `corpus/expected-sdkids.json`, `corpus/known-deviations.tsv`, `corpus/ep-allowlist.tsv` | the corpus gates of the audit on the pristine apktool decodes and the jadx corpus: G-PREC (HIGH precision 1.0), G-REC (recall, jadx package aliases), G-HS (app6), G-NEW, G-FP-KNOWN (`known-deviations.tsv`), G-EP (Entry Points only under the reviewed `ep-allowlist.tsv` prefixes); `ARE_JADX_EXTRA` names the app6 / app9 jadx dirs |
-| `corpus/find-golden.sh`, `golden/find/` | `--tsv` goldens of both tools on the 9 pristine decodes (`ARE_UPDATE_EXPECTED=1` rewrites them) |
+| `corpus/find-golden.sh`, `golden/find/` | `--tsv` goldens of both tools on the 9 pristine decodes (`ARE_UPDATE_EXPECTED=1` rewrites them); a golden that would show an app's own package stays local in `$ARE_GOLD/find-local/` |
 | `tools/registry-gaps.sh`, `unit/t_gaps_fresh.sh` | dev tool (jq) that generates the computed part of `skills/sdk-neutralizer/references/registry-backlog.md` (DO / P / A gaps of the registry entries, between the `registry-gaps` markers): no option = print, `--check` = rc 1 when stale, `--write` = refresh; `t_gaps_fresh` (gaps-fresh) runs `--check` and the tool's own checks |
 | `bash32/bash32.sh` (suite `bash32`) | I18: `bash -n` under bash 3.2 of the scripts that promise it, then every unit test that runs product scripts through `$BASH32` (and `corpus/find-golden.sh`) again with that bash 3.2; the binary is `$BASH32`, else `registry-unification/scratch/bash32/bash32` next to the repo, else SKIP |
 | `corpus/perf.sh` (suite `perf`), `corpus/prepare-pristine.sh` | engine time budgets, WARN only (the PowerShell twin is timed too: logged, app7 beyond 60 s is a WARN); the helper that decodes the corpus originals into `$ARE_PRISTINE` (not a test) |
@@ -77,3 +77,20 @@ without a separate review: never remove or rename an existing target, component 
    `rm -rf tests/golden/synth48.before && cp -a $ARE_GOLD/after-x/synth48 tests/golden/synth48.before`;
    `tests/golden/snapshot.sh <registry> > tests/golden/snapshot.before.jsonl`.
 6. `tests/run.sh full` must pass, then rebuild and device-test the affected apps.
+
+## Corpus map
+
+The corpus apps are named only by neutral keys (`app1` ... `app9`) everywhere in this
+repository: directory names (`$ARE_CORPUS/<key>-decoded`, `$ARE_JADX/<key>`,
+`$ARE_PRISTINE/<key>`, the per-app parts of `$ARE_GOLD`), goldens and tables. Which app a
+key stands for is written only in a local, unversioned file, `$ARE_CORPUS_MAP` (default
+`$ARE_CORPUS/corpus-map.tsv`), one tab-separated row per key:
+
+```
+key <TAB> source APK or bundle (absolute path) <TAB> manifest package <TAB> extra jadx tree (optional, absolute path)
+```
+
+It is read by `corpus/prepare-pristine.sh` (field 2), by the G-EP gate of
+`corpus/groundtruth.sh` (field 3) and as the default of `ARE_JADX_EXTRA` (field 4:
+`groundtruth.sh`, `perf.sh`, `t_parity.sh`). Never commit it, and never write an app's
+name, package or APK file name in a versioned file.

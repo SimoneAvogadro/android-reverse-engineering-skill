@@ -169,7 +169,7 @@ tests/run.sh --expect-pass lint golden   # a SKIP of these counts as FAIL
 bash tests/tools/registry-gaps.sh --check   # generated part of registry-backlog.md up to date
 ```
 
-Optional requirements (a missing one gives SKIP, never FAIL): Windows PowerShell 5.1 reachable from WSL (`ARE_PS`), a bash 3.2 binary (`BASH32`), the APK corpus and its golden baselines next to the repo (`ARE_CORPUS`, `ARE_JADX`, `ARE_PRISTINE`, `ARE_GOLD`), `gawk`/`mawk`/`busybox` for the awk matrix, python `jsonschema` for schema validation in the lint.
+Optional requirements (a missing one gives SKIP, never FAIL): Windows PowerShell 5.1 reachable from WSL (`ARE_PS`), a bash 3.2 binary (`BASH32`), the APK corpus and its golden baselines next to the repo (`ARE_CORPUS`, `ARE_JADX`, `ARE_PRISTINE`, `ARE_GOLD`), `gawk`/`mawk`/`busybox` for the awk matrix, python `jsonschema` for schema validation in the lint. The corpus apps are named only by neutral keys (`app1` ... `app9`); the table that says which app a key is (`ARE_CORPUS_MAP`, default `$ARE_CORPUS/corpus-map.tsv`) is local and never versioned (see `tests/README.md`, "Corpus map").
 
 ## Versioning
 
@@ -184,6 +184,7 @@ Claude Code reads the version from `plugin.json` with priority — if that file 
 
 ## Conventions
 
+- **No app names in the repository**: never write the name of a specific app or game, its package id or its APK file name in a versioned file (registry `note` / `description`, skill docs, script comments, tests, goldens, commit messages). Say where a fact was observed in neutral terms (SDK version, "one test app", a corpus key). SDK and toolkit names are fine
 - Line endings are LF (enforced via `.gitattributes` for WSL/Windows compatibility)
 - Scripts target Bash 4.0+ and support Linux (apt/dnf/pacman) and macOS (Homebrew); `install-dep.sh`, `check-neutralize-deps.sh`, `decode-apk.sh`, `rebuild-apk.sh`, `detect-adwrapper.sh`, `registry-query.sh`, `sdk-audit.sh` and the `find-trackers.sh` / `find-ads.sh` wrappers are written to also run on macOS's stock bash 3.2 with BSD tools (no `declare -A`, `mapfile`, `${x,,}`; awk is POSIX only: no gawk extensions, checked under `gawk --posix`, mawk and busybox awk; no `grep -P`, no `\s`)
 - `.sh`/`.ps1` pairs must keep feature parity; `.ps1` scripts target Windows PowerShell 5.1 (no PS7-only syntax)

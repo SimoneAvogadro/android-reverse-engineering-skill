@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # groundtruth.sh -- the corpus gates of the registry-driven audit (DESIGN 9.2 "Gate"), on the
 # fresh pristine apktool decodes ($ARE_PRISTINE/<app>, DESIGN Q4) and on the jadx corpus
-# ($ARE_JADX/<app>; app6 and app9 from $ARE_JADX_EXTRA):
+# ($ARE_JADX/<app>; app6 and app9 from $ARE_JADX_EXTRA, by default the extra jadx trees of
+# the local corpus map):
 #   G-PREC  HIGH precision 1.0 per app x group x layout: every HIGH SDK is an expected
 #           'high'/'medium' SDK of tests/corpus/expected-sdkids.json (or a `prec` row of
 #           known-deviations.tsv)
@@ -12,7 +13,7 @@
 #           truth has them at 'high'
 #   G-FP-KNOWN  the `max` rows of known-deviations.tsv (DESIGN 3.6)
 #   G-EP    (I24) every Entry Points file is under a prefix of tests/corpus/ep-allowlist.tsv
-#           for its app (or under the app's manifest package); never under com/google/android/
+#           for its app (or under the app's manifest package, read from the local corpus map); never under com/google/android/
 #           gms, com/google/firebase, com/json, org/json. Precision = rows outside / rows = 0.
 # One `--json` run per app x tool x layout (ARE_GT_JOBS parallel runs, default 4).
 # An app whose tree is missing is skipped with a note; no tree at all -> SKIP.
@@ -26,8 +27,7 @@ export LC_ALL=C
 EXPECTED=$TESTS_DIR/corpus/expected-sdkids.json
 KNOWN=$TESTS_DIR/corpus/known-deviations.tsv
 ALLOW=$TESTS_DIR/corpus/ep-allowlist.tsv
-HOMEP=$(dirname "$ARE_WORKSPACE")
-ARE_JADX_EXTRA=${ARE_JADX_EXTRA:-app6=$HOMEP/local/app6-decompiled|app9=$HOMEP/local/app9-decompiled}
+ARE_JADX_EXTRA=${ARE_JADX_EXTRA:-$(corpus_jadx_extra)}
 JOBS=${ARE_GT_JOBS:-4}
 APPS=$(jq -r '.apps | keys[]' "$EXPECTED")
 mktemp_dir tmp
@@ -180,7 +180,12 @@ done <"$tmp/known"
 # ---- G-EP ---------------------------------------------------------------------------------------
 awk -F '\t' '/^#/ || /^[ \t]*$/ { next } NF != 3 || $3 == "" { print "ep-allowlist.tsv:" FNR ": expected app<TAB>prefix<TAB>reason" }' "$ALLOW" >"$tmp/allow.bad"
 assert_eq "" "$(cat "$tmp/allow.bad")" "ep-allowlist.tsv rows are well formed"
-jq -r '.apps | to_entries[] | [.key, (.value.manifest_package | gsub("\\."; "/"))] | @tsv' "$EXPECTED" >"$tmp/apppkg"
+# the apps' own packages come from the local corpus map (the repo does not name the apps)
+for a in $APPS; do
+  p=$(corpus_map "$a" 3 | tr . /)
+  [ -z "$p" ] || printf '%s\t%s\n' "$a" "$p"
+done >"$tmp/apppkg"
+[ -s "$tmp/apppkg" ] || echo "note: no manifest packages (ARE_CORPUS_MAP=$ARE_CORPUS_MAP): G-EP may report the apps' own code"
 awk -F '\t' '
   FILENAME == ARGV[1] { if ($0 ~ /^#/ || $0 ~ /^[ \t]*$/) next; n++; AA[n] = $1; AP[n] = $2; next }
   FILENAME == ARGV[2] { PK[$1] = $2; next }

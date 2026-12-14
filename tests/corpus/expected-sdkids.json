@@ -12,7 +12,6 @@
  ],
  "apps": {
   "app1": {
-   "manifest_package": "com.example.app1",
    "sdks": {
     "apm-insight": "high",
     "applovin": "high",
@@ -41,7 +40,6 @@
    }
   },
   "app2": {
-   "manifest_package": "com.example.app2",
    "sdks": {
     "applovin": "high",
     "chartboost": "high",
@@ -54,7 +52,6 @@
    }
   },
   "app3": {
-   "manifest_package": "com.example.app3",
    "sdks": {
     "adcolony": "high",
     "applovin": "high",
@@ -71,7 +68,6 @@
    }
   },
   "app4": {
-   "manifest_package": "com.example.app4",
    "sdks": {
     "amazon-ads": "high",
     "apm-insight": "high",
@@ -99,7 +95,6 @@
    }
   },
   "app5": {
-   "manifest_package": "com.example.app5",
    "sdks": {
     "apm-insight": "high",
     "applovin": "high",
@@ -128,13 +123,11 @@
    }
   },
   "app6": {
-   "manifest_package": "com.example.app6",
    "sdks": {
     "unity-ads": "high"
    }
   },
   "app7": {
-   "manifest_package": "com.example.app7",
    "sdks": {
     "applovin": "high",
     "bidmachine": "high",
@@ -160,7 +153,6 @@
    }
   },
   "app8": {
-   "manifest_package": "com.example.app8",
    "sdks": {
     "apm-insight": "high",
     "applovin": "high",
@@ -181,7 +173,6 @@
    }
   },
   "app9": {
-   "manifest_package": "com.example.app9",
    "sdks": {
     "amazon-ads": "high",
     "apm-insight": "high",

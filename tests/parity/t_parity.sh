@@ -548,8 +548,7 @@ exit \$LASTEXITCODE
 EOF
   ps_bg dot "$tmp/dot.ps1"
   # app6 (jadx) when present
-  HOMEP=$(dirname "$ARE_WORKSPACE")
-  extra=${ARE_JADX_EXTRA:-app6=$HOMEP/local/app6-decompiled}
+  extra=${ARE_JADX_EXTRA:-$(corpus_jadx_extra)}
   HS=$(printf '%s\n' "$extra" | tr '|' '\n' | awk 'index($0, "app6=") == 1 { print substr($0, 6); exit }')
   if [ -n "$HS" ] && [ -d "$HS" ]; then
     for tool in find-trackers find-ads; do

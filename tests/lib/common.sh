@@ -19,6 +19,10 @@
 #   ARE_GOLD       golden root; ARE_GOLD/before is the frozen baseline G
 #                  (default: $ARE_WORKSPACE/registry-unification/scratch/contract/gold)
 #   ARE_PRISTINE   fresh pristine decodes        (default: $ARE_WORKSPACE/registry-unification/pristine)
+#   ARE_CORPUS_MAP local, unversioned table that says which app each corpus key (app1..app9)
+#                  is (default: $ARE_CORPUS/corpus-map.tsv); see tests/README.md "Corpus map".
+#                  The repo never names the apps: without the map the corpus trees that
+#                  already exist are still tested, only the parts that need it are skipped
 #   ARE_PS         Windows PowerShell 5.1 executable reachable from WSL; unset = autodetect,
 #                  "none" (or 0) = disabled
 #   BASH32         a bash 3.2 binary; unset = bash 3.2 checks are skipped
@@ -48,8 +52,21 @@ case "$ARE_PS" in ''|0) ARE_PS=none ;; esac
 # The 8 apps of the apktool golden corpus (G = $ARE_GOLD/before).
 CORPUS_APPS="app1 app2 app3 app4 app5 app6 app7 app8"
 
+# Local corpus map (never versioned): one row per corpus key, tab-separated:
+#   key <TAB> source APK or bundle <TAB> manifest package <TAB> extra jadx tree (optional)
+# Paths are absolute. Lines starting with # are comments.
+ARE_CORPUS_MAP=${ARE_CORPUS_MAP:-$ARE_CORPUS/corpus-map.tsv}
+corpus_map() { # corpus_map <key> <field number>: that field of the key's row ("" when unknown)
+  [ -f "$ARE_CORPUS_MAP" ] || return 0
+  awk -F '\t' -v k="$1" -v f="$2" '!/^#/ && $1 == k { print $f; exit }' "$ARE_CORPUS_MAP"
+}
+corpus_jadx_extra() { # "<key>=<dir>|<key>=<dir>": the extra jadx trees of the map
+  [ -f "$ARE_CORPUS_MAP" ] || return 0
+  awk -F '\t' '!/^#/ && $4 != "" { printf "%s%s=%s", s, $1, $4; s = "|" }' "$ARE_CORPUS_MAP"
+}
+
 SKIP_RC=77
-export TESTS_DIR REPO PL PLUGIN S NS REG ARE_WORKSPACE ARE_CORPUS ARE_JADX ARE_GOLD \
+export TESTS_DIR REPO PL PLUGIN S NS REG ARE_WORKSPACE ARE_CORPUS ARE_CORPUS_MAP ARE_JADX ARE_GOLD \
   ARE_PRISTINE ARE_BASE_COMMIT BASH32 ARE_PS
 
 # --- result helpers ---------------------------------------------------------------
