@@ -44,7 +44,9 @@ bash scripts/install-dep.sh <dep>   # e.g., jadx, vineflower, dex2jar
 bash scripts/install-dep.sh neutralize-all --accept-android-sdk-license
 
 # Decompile an APK/JAR/AAR/XAPK
-bash scripts/decompile.sh [--engine jadx|fernflower|both] [--deobf] [--no-res] [-o outdir] <file>
+# (jadx: no timeout unless --timeout; Fernflower: FERNFLOWER_TIMEOUT_SECONDS, default 900;
+#  heap auto-sized only for inputs > 30 MB and never over the user's JADX_OPTS / JAVA_OPTS)
+bash scripts/decompile.sh [--engine jadx|fernflower|both] [--deobf] [--no-res] [--timeout SECS] [--threads N] [--heap SIZE] [-o outdir] <file>
 
 # Search decompiled source for API calls
 bash scripts/find-api-calls.sh <source-dir> [--retrofit|--okhttp|--volley|--urls|--auth|--all]
