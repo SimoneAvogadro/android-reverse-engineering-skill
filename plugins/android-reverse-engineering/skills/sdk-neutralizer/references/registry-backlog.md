@@ -72,40 +72,40 @@ Entries: 55; detection-only (DO): 6; with P gaps: 17; with A gaps: 20.
 
 ## A. Ads (priority)
 
-| SDK | Package / API | Gap | Where detected (test corpus) | Suggested action |
+| SDK | Package / API | Gap | Where detected | Suggested action |
 |---|---|---|---|---|
-| Kidoz | `net.kidoz`, `com.kpadplayer` | DO / E | app7 | Full entry with targets. A kids ad network, relevant to the kids-apps plan. `com.kpadplayer` (Kidoz core per the ground truth, or a Sybo/Kidoz wrapper) is deliberately **not** in `kidoz.packages`: it would become a detect-adwrapper exclusion and hide today's `com.kpadplayer.sdk` wrapper candidate on app7; decide it together with the kids-apps entry |
-| BIGO Ads | `sg.bigo.ads` | DO | app1, app5 | Entry with targets (init `BigoAdSdk`) |
-| FiveAd (LINE) | `com.five_corp.ad` | E | app5 | Entry |
-| Nefta | `com.nefta.sdk` | E | app4 | Check the category (ads or analytics) |
+| Kidoz | `net.kidoz`, `com.kpadplayer` | DO / E | 1 app | Full entry with targets. A kids ad network, relevant to the kids-apps plan. `com.kpadplayer` (Kidoz core per the ground truth, or a Sybo/Kidoz wrapper) is deliberately **not** in `kidoz.packages`: it would become a detect-adwrapper exclusion and hide today's `com.kpadplayer.sdk` wrapper candidate; decide it together with the kids-apps entry |
+| BIGO Ads | `sg.bigo.ads` | DO | 2 apps | Entry with targets (init `BigoAdSdk`) |
+| FiveAd (LINE) | `com.five_corp.ad` | E | 1 app | Entry |
+| Nefta | `com.nefta.sdk` | E | 1 app | Check the category (ads or analytics) |
 | MoPub | `com.mopub` | E | none (dead since 2022; only in detect-adwrapper NETWORK_ROOTS) | Detection-only entry for legacy APKs, together with the derivation of NETWORK_ROOTS from the registry |
 | `io.vungle` | — | dismissed | none (old `--exclude-dir` of find-ads.sh) | No action: no known SDK uses that package |
 | Pangle legacy | `TTAdSdk#init`, `TTAdNative`, `TT*Ad` | A | no corpus APK | Add the targets (today only `PAG*`, plus the depth-3 deep pattern). Today `TTAdSdk` is stubbed **only** by the builtin fallback of `neutralize.sh` (the no-Python path) |
 | Pangle | `com.pgl.ssdk`, `com.bykv.vk`, `com.bytedance.adsdk` | P | 5 apps | Promote to `packages` |
-| Pangle (components) | `com.bytedance.sdk.component`, `com.bytedance.pag`, `com.bytedance.fm`, `com.bytedance.ycx` | P | app1, app4, app7 | Verify the ownership; today they are only Pangle namespaces (`com.bytedance` as a whole is shared with APM Insight) |
+| Pangle (components) | `com.bytedance.sdk.component`, `com.bytedance.pag`, `com.bytedance.fm`, `com.bytedance.ycx` | P | 3 apps | Verify the ownership; today they are only Pangle namespaces (`com.bytedance` as a whole is shared with APM Insight) |
 | Chartboost v8 | `Chartboost#cacheInterstitial/showInterstitial/showRewardedVideo` | A | — | Legacy targets |
 | InMobi | `com.inmobi.media`, `com.inmobi.commons`, `com.inmobi.adquality`, `com.inmobi.compliance`, `com.inmobi.signals`, `com.inmobi.unification`, `com.inmobi.unifiedId`; `InMobiNative` | P / A | 5 apps (checked on smali) | Promote (deciding which are support-only) and add the target |
-| Vungle v7 | `com.vungle.ads.VungleBannerView` | A | app1, app2, app4, app5, app7, app8 | Load/banner target (the registry covers `BannerAd` / `InterstitialAd` / `RewardedAd` / `VungleAds`) |
-| Meta AN (shaded copy) | `smali_assets/audience_network/com/facebook/...` (DEX in the assets, 3156 smali on app2) | P | 7 of 8 apps | registry-scan reports it as `UNKNOWN_PACKAGE:audience_network/com/facebook`; the audit ignores `smali_assets` (apktool) — check whether stubbing the facade in the main DEX is enough |
-| Meta AN (asset DEX on jadx) | `com.facebook.video.heroplayer.exocustom`, `com.facebook.kotlin.compilerplugins.dataclassgenerate` | P | app2, app8, app4 (jadx output only) | jadx decompiles `assets/audience_network.dex` into `sources/`, where these classes count as Facebook SDK code (`facebook` MEDIUM partial on jadx). Move the two roots to `meta-audience-network` |
+| Vungle v7 | `com.vungle.ads.VungleBannerView` | A | 6 apps | Load/banner target (the registry covers `BannerAd` / `InterstitialAd` / `RewardedAd` / `VungleAds`) |
+| Meta AN (shaded copy) | `smali_assets/audience_network/com/facebook/...` (DEX in the assets, 3156 smali in one app) | P | 7 of 8 apps | registry-scan reports it as `UNKNOWN_PACKAGE:audience_network/com/facebook`; the audit ignores `smali_assets` (apktool) — check whether stubbing the facade in the main DEX is enough |
+| Meta AN (asset DEX on jadx) | `com.facebook.video.heroplayer.exocustom`, `com.facebook.kotlin.compilerplugins.dataclassgenerate` | P | 3 apps (jadx output only) | jadx decompiles `assets/audience_network.dex` into `sources/`, where these classes count as Facebook SDK code (`facebook` MEDIUM partial on jadx). Move the two roots to `meta-audience-network` |
 | IronSource / Pangle (legacy manifest) | `com.ironsource.sdk.handlers.provider.IronSourceDataProvider`, `com.bytedance.sdk.openadsdk.multipro.TTMultiProvider` | M | no corpus app (0 of 7 manifests) | The audit covers them through the identity prefix; for the neutralizer evaluate legacy `manifest_components` |
 | Format APIs | Unity `BannerView`, Meta `NativeBannerAd`, AppLovin `MaxNativeAdLoader`, IronSource `IronSourceBannerLayout` | A | various | Evaluate load stubs |
-| AdMob | `com.google.ads.mediation` (adapters), `com.google.unity.ads`, legacy `com.google.ads.AdRequest` | P | 7 of 8 apps; app3 | Decide the ownership of the adapters |
+| AdMob | `com.google.ads.mediation` (adapters), `com.google.unity.ads`, legacy `com.google.ads.AdRequest` | P | 7 of 8 apps | Decide the ownership of the adapters |
 | Unity Ads | `com.unity3d.scar`, `gatewayprotocol` | P | 6 of 8 apps | Promote |
 | Mintegral legacy | `com.mintegral` | P | — | As for legacy Vungle |
-| Vungle | `com.vungle.mediation` | P | app7 | Promote |
+| Vungle | `com.vungle.mediation` | P | 1 app | Promote |
 | Fyber | `com.fyber.marketplace` | P | 4 apps | Promote |
 | IronSource | `com.ironsource.environment`, `.lifecycle` | P | 7 of 8 apps (manifest) | Promote |
-| Amazon | `com.amazon.aps` | P | app9, app4 | Promote |
-| Ogury | `com.ogury.ad` (398 of 452 classes) | P | app9 | Promote |
-| TradPlus | `com.tp.*` | P | app9 | First verify that the prefix is exclusive |
+| Amazon | `com.amazon.aps` | P | 2 apps | Promote |
+| Ogury | `com.ogury.ad` (398 of 452 classes) | P | 1 app | Promote |
+| TradPlus | `com.tp.*` | P | 1 app | First verify that the prefix is exclusive |
 | AppLovin | `com.applovin.{shadow,exoplayer2,creative,communicator,array,quality}` | P | various | Probably stay namespaces |
-| AdColony | `com.adcolony.adcolonysdk` | P | app3 | Promote |
-| Yandex | `com.yandex.ads` (outside `yandex-ads.packages`), Varioqub | P / E | app1 | Review; today the code shows up as app code in the audit's Entry Points |
-| DT Ignite (Fyber / Digital Turbine) | `com.digitalturbine.ignite` | P / E | app1, app4, app5, app8 | Not in `fyber.packages`: decide whether it belongs to the `fyber` entry or needs its own; today it shows up as app code in Entry Points |
-| MobileFuse | `com.mobilefuse.videoplayer` | P | app9 | Not in `mobilefuse.packages`: promote |
-| TradPlus | `com.tradplus.crosspro` | P | app9 | Not in `tradplus.packages`: promote |
-| To evaluate | `com.verve.atom`, `com.enhance.gameservice`, `com.admob.admobsdk`, `falcon.*` | E | app4, app1, app3 | Dedicated analysis |
+| AdColony | `com.adcolony.adcolonysdk` | P | 1 app | Promote |
+| Yandex | `com.yandex.ads` (outside `yandex-ads.packages`), Varioqub | P / E | 1 app | Review; today the code shows up as app code in the audit's Entry Points |
+| DT Ignite (Fyber / Digital Turbine) | `com.digitalturbine.ignite` | P / E | 4 apps | Not in `fyber.packages`: decide whether it belongs to the `fyber` entry or needs its own; today it shows up as app code in Entry Points |
+| MobileFuse | `com.mobilefuse.videoplayer` | P | 1 app | Not in `mobilefuse.packages`: promote |
+| TradPlus | `com.tradplus.crosspro` | P | 1 app | Not in `tradplus.packages`: promote |
+| To evaluate | `com.verve.atom`, `com.enhance.gameservice`, `com.admob.admobsdk`, `falcon.*` | E | 3 apps | Dedicated analysis |
 
 SDK code under a package no entry owns (rows above marked E or P) counts as app code for the audit, so its calls appear in the `Entry Points` section of `find-ads` / `find-trackers`.
 
@@ -114,23 +114,23 @@ SDK code under a package no entry owns (rows above marked E or P) counts as app 
 | SDK | Package / API | Gap | Where | Action |
 |---|---|---|---|---|
 | Segment | `com.segment.analytics` | DO | — (stubbed only by the builtin fallback of `neutralize.sh`) | Entry targets `Analytics#with` |
-| Flurry | `com.flurry.android`, `com.flurry.sdk`; manifest `FlurryContentProvider` | DO / M | app4 | Targets `FlurryAgent` + provider |
+| Flurry | `com.flurry.android`, `com.flurry.sdk`; manifest `FlurryContentProvider` | DO / M | 1 app | Targets `FlurryAgent` + provider |
 | TikTok Business | `com.tiktok` | DO | 6 apps | Target `TikTokBusinessSdk` init |
 | ByteDance APM Insight | `com.apm.insight` | DO | 5 apps | Crash/perf targets |
-| GameAnalytics | `com.gameanalytics.sdk` | E | app5 | Entry |
-| Localytics | `com.localytics` | E | app4 | Entry |
-| ByteBrew | `com.bytebrew` | E | app5 | Check the category |
+| GameAnalytics | `com.gameanalytics.sdk` | E | 1 app | Entry |
+| Localytics | `com.localytics` | E | 1 app | Entry |
+| ByteBrew | `com.bytebrew` | E | 1 app | Check the category |
 | Branch | `io.branch` | E | — | attribution entry |
 | New Relic / Datadog / Fabric Crashlytics | `com.newrelic`, `com.datadog`, `com.crashlytics.android` | E | — | To evaluate (only in the historical exclusion lists of the old scripts) |
-| Yandex Varioqub | `com.yandex.varioqub` | E | app1 | To evaluate |
+| Yandex Varioqub | `com.yandex.varioqub` | E | 1 app | To evaluate |
 | Adjust v5 | `Adjust#initSdk` | A | — | Target (today only v4 `onCreate`) |
-| AppsFlyer | `com.appsflyer.AppsFlyerLib` (public API `getInstance/init/start`) | A | app1, app5, app8 | The registry targets only the obfuscated `internal.AFa1uSDK` and the Unity wrapper, while the builtin fallback of `neutralize.sh` stubs `AppsFlyerLib`. Check how stable `AFa1uSDK` is across versions and evaluate the public target |
+| AppsFlyer | `com.appsflyer.AppsFlyerLib` (public API `getInstance/init/start`) | A | 3 apps | The registry targets only the obfuscated `internal.AFa1uSDK` and the Unity wrapper, while the builtin fallback of `neutralize.sh` stubs `AppsFlyerLib`. Check how stable `AFa1uSDK` is across versions and evaluate the public target |
 | AppsFlyer / CleverTap | `AppsFlyerJobIntentService`, `FcmMessageListenerService` | M | — | `manifest_components` |
 | Firebase Crashlytics | `com.google.firebase.sessions` | P | various | Evaluate (today a library) |
 
 ### B2. SDKs known to other scripts, without an entry
 
-Not seen in the game corpus; they come from `fingerprint.sh` (asset-marker SDK list), `recover-kotlin-names.sh` (`SKIP_PREFIXES`) and `references/third_party_hosts.txt` of the android-reverse-engineering skill — other copies of SDK knowledge that do not read the registry yet.
+Not seen in the test apps; they come from `fingerprint.sh` (asset-marker SDK list), `recover-kotlin-names.sh` (`SKIP_PREFIXES`) and `references/third_party_hosts.txt` of the android-reverse-engineering skill — other copies of SDK knowledge that do not read the registry yet.
 
 | SDK | Package / host | Gap | Source | Action |
 |---|---|---|---|---|
@@ -149,17 +149,17 @@ Not seen in the game corpus; they come from `fingerprint.sh` (asset-marker SDK l
 | Item | Type | Notes |
 |---|---|---|
 | `com.sybo.consent`, `com.sybo.ads`, `com.kpadplayer.sdk.consent`, TFG GDPR, IAB TCF decoder `com.iabtcf`, Guru consent, Wildlife Age Assurance | Consent / E | Linked to the consent TODO (UMP + `sybo.consent` + AppLovin CMP) |
-| `com.tfg.libs`, `com.kpadplayer.sdk`, `falcon.*`, Outfit7 | In-house / E | app8 is **not** an Outfit7 wrapper sample: the Outfit7 wrapper entry needs another APK; it must stay `in_house_wrapper: true` with only `packages` |
-| `com.sybo.unityads`, `com.sybo.ads`, `com.sybo.google` | In-house / P | app7. The in-house `sybo` entry only has `com.sybo.analytics`: Sybo's Unity Ads wrapper is app code for the audit (a real caller, so that is correct) but is not mapped as a wrapper |
+| `com.tfg.libs`, `com.kpadplayer.sdk`, `falcon.*`, Outfit7 | In-house / E | No Outfit7 wrapper sample yet: the Outfit7 wrapper entry needs another APK; it must stay `in_house_wrapper: true` with only `packages` |
+| `com.sybo.unityads`, `com.sybo.ads`, `com.sybo.google` | In-house / P | The in-house `sybo` entry only has `com.sybo.analytics`: Sybo's Unity Ads wrapper is app code for the audit (a real caller, so that is correct) but is not mapped as a wrapper |
 | OMID, SafeDK, ironSource Ad Quality, Moat | Infrastructure | No category of the enum fits; they are `library_roots` of `_audit-shared.json` |
 | FCM, Remote Config, Helpshift, Zendesk | Other | Not trackers for the audit (to be decided) |
 | `appodeal.packages` ⊃ `com.explorestack` | Registry defect | registry-scan reports Appodeal on apps that only ship BidMachine (`com.explorestack.protobuf`). The audit excludes it (`exclude_packages`) |
 | `facebook.packages` ⊃ `com.facebook.ads` | Registry defect | Double ownership with `meta-audience-network`. The audit excludes it (`exclude_packages`) |
 | `firebase-analytics.manifest_components` ⊃ `FirebaseInstanceIdReceiver` (FCM) and `FirebaseInitProvider` (generic init) | Registry defect | Wrong attribution. The audit counts a manifest component only under the entry's identity or namespace roots |
 | google-admob matches `gms.ads.identifier` in registry-scan | Registry defect | False positive of the neutralizer on apps that only use the advertising-id helper |
-| firebase-analytics MATCHED by registry-scan on app3 | Registry defect | Only `analytics/connector` leftovers (no `FirebaseAnalytics`). The audit excludes `connector` |
+| firebase-analytics MATCHED by registry-scan without `FirebaseAnalytics` | Registry defect | Only `analytics/connector` leftovers (no `FirebaseAnalytics`). The audit excludes `connector` |
 | `neutralize.sh` builtin fallback (`patch_ad_targets` / `patch_tracker_targets`; `AD_COMPONENTS` / `TRACKER_COMPONENTS`) | Another copy of the SDK knowledge | Used only on the no-Python path; it does not read the registry. **Classes stubbed only by the fallback**: `com/segment/analytics/Analytics`, `com/flurry/android/FlurryAgent`, `com/appsflyer/AppsFlyerLib` (the registry has `internal.AFa1uSDK`) and `com/bytedance/sdk/openadsdk/TTAdSdk` (legacy Pangle). **Dead paths in the fallback**: `com/vungle/ads/VungleInterstitial`, `VungleRewarded` and `VungleBanner` exist in none of the 7 apps with Vungle v7 (the real names are `InterstitialAd`, `RewardedAd`, `BannerAd` and `VungleBannerView`); `com/mbridge/msdk/MBridgeSDKFactory` is the wrong path (the real one, in 6 apps, is `com/mbridge/msdk/out/MBridgeSDKFactory`, which is the registry's). The fallback's manifest components are all in the registry already. To be unified in a dedicated step |
-| Other copies of SDK knowledge | Duplication | `third_party_hosts.txt` (overlaps `detection.domains`; `find-api-calls.ps1` does not read it), `fingerprint.sh` SDK markers, `recover-kotlin-names.sh` `SKIP_PREFIXES`, `registry-scan.py` `KNOWN_LIBRARY_PACKAGES` (a third library list next to `library_roots` and detect-adwrapper's `COMMON_ROOTS`; the dev test T-LIBROOTS keeps `library_roots` a superset), detect-adwrapper's frozen `NETWORK_ROOTS` / `COMMON_ROOTS` tables (sh and ps1, kept equal by T-NETROOTS; deriving them from the registry turns the `networks=` labels into sdk_ids and changes the app7 output: `com.sybo.consent` disappears, `com.sybo.ads` appears) |
+| Other copies of SDK knowledge | Duplication | `third_party_hosts.txt` (overlaps `detection.domains`; `find-api-calls.ps1` does not read it), `fingerprint.sh` SDK markers, `recover-kotlin-names.sh` `SKIP_PREFIXES`, `registry-scan.py` `KNOWN_LIBRARY_PACKAGES` (a third library list next to `library_roots` and detect-adwrapper's `COMMON_ROOTS`; the dev test T-LIBROOTS keeps `library_roots` a superset), detect-adwrapper's frozen `NETWORK_ROOTS` / `COMMON_ROOTS` tables (sh and ps1, kept equal by T-NETROOTS; deriving them from the registry turns the `networks=` labels into sdk_ids and changes the output of one test app: `com.sybo.consent` disappears, `com.sybo.ads` appears) |
 | `decode-apk.ps1` `rd /s /q "\\?\$full"` | Robustness | The `\\?\` prefix is wrong for a UNC output path (`\\wsl.localhost\…`, network shares), which needs `\\?\UNC\`; `Get-LongPath` of `registry-lib.ps1` builds the right form |
 | `check-neutralize-deps.sh` prints `INSTALL_OPTIONAL:python3`, but `install-dep.sh` has no `python3` target | Installer gap | Add a `python3` target that prints the platform command and exits 2 (planned optional commit "10b"), plus a test that every `INSTALL_*` name printed by the checkers is a valid install-dep target |
 | `install-dep.sh neutralize-all`: the `$dep_fn \|\| rc=$?` loop can still be aborted by an `exit` inside `manual()` | Installer robustness | Run every installer of `neutralize-all` in a subshell (jq already is, as a soft-fail); planned optional commit "10b" |
