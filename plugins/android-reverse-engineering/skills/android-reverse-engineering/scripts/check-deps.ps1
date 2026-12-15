@@ -25,7 +25,7 @@ $javaOk = $false
 $javaBin = Get-Command java -ErrorAction SilentlyContinue
 if ($javaBin) {
     # java -version writes to stderr: under 'Stop' PS 5.1 turns that into a terminating
-    # NativeCommandError, so run it with 'Continue'
+    # NativeCommandError, so run it with 'Continue' (as check-neutralize-deps.ps1 does)
     $prevEap = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     try {
@@ -152,6 +152,9 @@ if (Get-Command adb -ErrorAction SilentlyContinue) {
     Write-Host "[MISSING] adb not found (optional - useful for pulling APKs from devices)"
     $missingOptional += "adb"
 }
+
+# --- jq: never needed on Windows (no INSTALL_*:jq line here) ---
+Write-Host "[OK] jq not required on Windows (PowerShell scripts parse the registry natively)"
 
 # --- Optional: ASC (droidasc) - on-demand APK queries ---
 # Only the installed console script counts. "python -m droidasc" is not probed

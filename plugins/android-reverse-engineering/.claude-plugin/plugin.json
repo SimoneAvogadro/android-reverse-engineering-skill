@@ -1,7 +1,7 @@
 {
   "name": "android-reverse-engineering",
-  "version": "1.7.1",
-  "description": "Decompile Android APK/JAR/AAR with jadx, trace call flows through libraries, and document extracted APIs.",
+  "version": "1.9.1",
+  "description": "Decompile Android APK/JAR/AAR with jadx, trace call flows, extract APIs, analyze tracker/ad SDKs for privacy auditing, and neutralize SDK entry points for enterprise deployment.",
   "author": {
     "name": "Simone Avogadro"
   },
@@ -12,7 +12,7 @@
   "supportUrl": "https://github.com/SimoneAvogadro/android-reverse-engineering-skill/issues/new",
   "termsOfServiceUrl": "https://github.com/SimoneAvogadro/android-reverse-engineering-skill/blob/master/LICENSE",
   "privacyPolicyUrl": "https://github.com/SimoneAvogadro/android-reverse-engineering-skill/blob/master/PRIVACY.md",
-  "keywords": ["android", "reverse-engineering", "apk", "jadx", "decompile", "api-extraction"],
+  "keywords": ["android", "reverse-engineering", "apk", "jadx", "decompile", "api-extraction", "tracker-analysis", "ad-analysis", "privacy", "sdk-neutralizer", "enterprise"],
   "skills": "./skills/",
   "commands": "./commands/"
 }

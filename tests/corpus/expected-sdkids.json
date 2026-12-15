@@ -1,0 +1,208 @@
+{
+ "_comment": [
+  "Reduced ground truth for tests/corpus/groundtruth.sh (DESIGN 9.2), derived from",
+  "registry-unification/ground-truth.json (built on the old decoded dirs; the package trees of the",
+  "fresh pristine decodes are identical at depth 3, see known-deviations.tsv) and the registry of",
+  "commit 8. Per app: sdk_id -> expected presence: 'high' / 'medium' (an active SDK the audit must",
+  "find at HIGH or MEDIUM; a HIGH elsewhere is a precision error) or 'residue' (leftover code: not",
+  "a positive). registry_sdk_id given as a string is taken as is; as an array (an SDK two entries",
+  "claim, e.g. Meta AN = facebook + meta-audience-network) or null (no entry when the ground",
+  "truth was built: flurry, tiktok, bigo, apm, kidoz) it maps to the entries whose identity roots",
+  "(packages + extra_packages, minus exclude_packages) overlap the item's packages."
+ ],
+ "apps": {
+  "app1": {
+   "sdks": {
+    "apm-insight": "high",
+    "applovin": "high",
+    "appmetrica": "high",
+    "appsflyer": "high",
+    "bidmachine": "high",
+    "bigo-ads": "high",
+    "facebook": "high",
+    "firebase-analytics": "high",
+    "firebase-crashlytics": "high",
+    "fyber": "high",
+    "google-admob": "high",
+    "google-ump-consent": "high",
+    "inmobi": "high",
+    "ironsource": "high",
+    "meta-audience-network": "high",
+    "mintegral": "high",
+    "moloco": "high",
+    "pangle": "high",
+    "pubnative": "high",
+    "smaato": "high",
+    "tiktok-business": "high",
+    "unity-ads": "high",
+    "vungle": "high",
+    "yandex-ads": "high"
+   }
+  },
+  "app2": {
+   "sdks": {
+    "applovin": "high",
+    "chartboost": "high",
+    "google-admob": "high",
+    "google-ump-consent": "high",
+    "ironsource": "high",
+    "meta-audience-network": "high",
+    "unity-ads": "high",
+    "vungle": "high"
+   }
+  },
+  "app3": {
+   "sdks": {
+    "adcolony": "high",
+    "applovin": "high",
+    "facebook": "high",
+    "firebase-analytics": "residue",
+    "google-admob": "high",
+    "google-ump-consent": "high",
+    "ironsource": "high",
+    "meta-audience-network": "high",
+    "mintegral": "high",
+    "rovio-beacon": "high",
+    "unity-ads": "high",
+    "vungle": "high"
+   }
+  },
+  "app4": {
+   "sdks": {
+    "amazon-ads": "high",
+    "apm-insight": "high",
+    "applovin": "high",
+    "facebook": "residue",
+    "firebase-analytics": "high",
+    "firebase-crashlytics": "high",
+    "flurry": "high",
+    "fyber": "high",
+    "google-admob": "high",
+    "google-analytics": "high",
+    "google-tag-manager": "high",
+    "google-ump-consent": "high",
+    "inmobi": "high",
+    "ironsource": "high",
+    "meta-audience-network": "high",
+    "mintegral": "high",
+    "moloco": "high",
+    "pangle": "high",
+    "pubnative": "high",
+    "singular": "high",
+    "tiktok-business": "high",
+    "unity-ads": "high",
+    "vungle": "high"
+   }
+  },
+  "app5": {
+   "sdks": {
+    "apm-insight": "high",
+    "applovin": "high",
+    "appmetrica": "high",
+    "appsflyer": "high",
+    "bidmachine": "high",
+    "bigo-ads": "high",
+    "facebook": "high",
+    "firebase-analytics": "high",
+    "firebase-crashlytics": "high",
+    "fyber": "high",
+    "google-admob": "high",
+    "google-ump-consent": "high",
+    "inmobi": "high",
+    "ironsource": "high",
+    "meta-audience-network": "high",
+    "mintegral": "high",
+    "moloco": "high",
+    "pangle": "high",
+    "pubmatic": "high",
+    "smaato": "high",
+    "tiktok-business": "high",
+    "unity-ads": "high",
+    "vungle": "high",
+    "yandex-ads": "high"
+   }
+  },
+  "app6": {
+   "sdks": {
+    "unity-ads": "high"
+   }
+  },
+  "app7": {
+   "sdks": {
+    "applovin": "high",
+    "bidmachine": "high",
+    "facebook": "high",
+    "firebase-analytics": "high",
+    "firebase-crashlytics": "high",
+    "fyber": "high",
+    "google-admob": "high",
+    "google-ump-consent": "high",
+    "inmobi": "high",
+    "ironsource": "high",
+    "kidoz": "high",
+    "meta-audience-network": "high",
+    "mintegral": "high",
+    "moloco": "high",
+    "pangle": "high",
+    "singular": "high",
+    "superawesome": "high",
+    "sybo": "high",
+    "tiktok-business": "medium",
+    "unity-ads": "high",
+    "vungle": "high"
+   }
+  },
+  "app8": {
+   "sdks": {
+    "apm-insight": "high",
+    "applovin": "high",
+    "appsflyer": "high",
+    "bidmachine": "high",
+    "firebase-analytics": "high",
+    "fyber": "high",
+    "google-admob": "high",
+    "google-ump-consent": "high",
+    "inmobi": "high",
+    "meta-audience-network": "high",
+    "mintegral": "high",
+    "moloco": "high",
+    "pangle": "high",
+    "tiktok-business": "high",
+    "unity-ads": "high",
+    "vungle": "high"
+   }
+  },
+  "app9": {
+   "sdks": {
+    "amazon-ads": "high",
+    "apm-insight": "high",
+    "applovin": "high",
+    "appsflyer": "high",
+    "bidmachine": "high",
+    "chartboost": "high",
+    "facebook": "high",
+    "firebase-analytics": "high",
+    "firebase-crashlytics": "high",
+    "fyber": "high",
+    "google-admob": "high",
+    "google-ump-consent": "high",
+    "guru-fusion": "high",
+    "inmobi": "high",
+    "ironsource": "high",
+    "meta-audience-network": "high",
+    "mintegral": "high",
+    "mobilefuse": "high",
+    "moloco": "high",
+    "ogury": "high",
+    "pangle": "high",
+    "pubmatic": "high",
+    "pubnative": "high",
+    "smaato": "high",
+    "tiktok-business": "medium",
+    "tradplus": "high",
+    "unity-ads": "high",
+    "vungle": "high"
+   }
+  }
+ }
+}

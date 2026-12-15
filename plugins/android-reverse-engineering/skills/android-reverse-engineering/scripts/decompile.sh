@@ -2,6 +2,11 @@
 # decompile.sh — Decompile APK/JAR/AAR using jadx, fernflower, or both
 set -euo pipefail
 
+# Ensure user-local bin is in PATH (install-dep.sh installs tools there)
+if [[ -d "$HOME/.local/bin" ]] && [[ ":$PATH:" != *":$HOME/.local/bin:"* ]]; then
+  export PATH="$HOME/.local/bin:$PATH"
+fi
+
 usage() {
   cat <<EOF
 Usage: decompile.sh [OPTIONS] <file>
@@ -12,12 +17,20 @@ Arguments:
   <file>            Path to the .apk, .xapk, .apks, .apkm, .jar, or .aar file
 
 Options:
-  -o, --output DIR   Output directory (default: <filename>-decompiled)
-  -c, --class CLASS  Decompile only this class (requires --engine asc)
-  --deobf            Enable deobfuscation of names
-  --no-res           Skip resource decoding (faster, code-only)
-  --engine ENGINE    Decompiler engine: jadx, fernflower, asc, or both (default: jadx)
-  -h, --help         Show this help message
+  -o, --output DIR  Output directory (default: <filename>-decompiled)
+  -c, --class CLASS Decompile only this class (requires --engine asc)
+  --deobf           Enable deobfuscation of names
+  --no-res          Skip resource decoding (faster, code-only)
+  --engine ENGINE   Decompiler engine: jadx, fernflower, asc, or both (default: jadx)
+  --timeout SECS    Stop each decompiler run after SECS seconds (0 = no timeout).
+                    Default: no timeout for jadx; 900 for Fernflower/Vineflower
+                    (or FERNFLOWER_TIMEOUT_SECONDS). Needs the 'timeout' command
+                    ('gtimeout' on macOS, from coreutils); without it runs are not limited.
+  --threads N       Number of decompiler threads (passed as -j N to jadx)
+  --heap SIZE       JVM max heap, e.g. 4g or 8g (-Xmx). Default: 4g for inputs over
+                    30 MB and 6g over 100 MB, the decompiler's own default otherwise;
+                    never changed when JADX_OPTS / JAVA_OPTS already set a heap size.
+  -h, --help        Show this help message
 
 Engines:
   jadx        Use jadx (default). Handles APK/JAR/AAR natively, decodes resources.
@@ -34,7 +47,10 @@ Engines:
               fernflower   → <output>/fernflower/
 
 Environment:
-  FERNFLOWER_JAR_PATH   Path to fernflower.jar or vineflower.jar
+  FERNFLOWER_JAR_PATH         Path to fernflower.jar or vineflower.jar
+  FERNFLOWER_TIMEOUT_SECONDS  Fernflower/Vineflower timeout when --timeout is not
+                              given (default: 900; 0 = no timeout)
+  JADX_OPTS, JAVA_OPTS        Passed on to jadx unchanged (--heap is appended to JADX_OPTS)
 
 Examples:
   decompile.sh app-release.apk
@@ -55,6 +71,9 @@ NO_RES=false
 ENGINE="jadx"
 TARGET_CLASS=""
 INPUT_FILE=""
+TIMEOUT=""
+THREADS=""
+HEAP_SIZE=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -63,6 +82,9 @@ while [[ $# -gt 0 ]]; do
     --deobf)       DEOBF=true; shift ;;
     --no-res)      NO_RES=true; shift ;;
     --engine)      ENGINE="$2"; shift 2 ;;
+    --timeout)     TIMEOUT="$2"; shift 2 ;;
+    --threads)     THREADS="$2"; shift 2 ;;
+    --heap)        HEAP_SIZE="$2"; shift 2 ;;
     -h|--help)     usage ;;
     -*)            echo "Error: Unknown option $1" >&2; usage ;;
     *)             INPUT_FILE="$1"; shift ;;
@@ -89,6 +111,19 @@ case "$ext_lower" in
     exit 1
     ;;
 esac
+
+if [[ -n "$TIMEOUT" ]] && [[ ! "$TIMEOUT" =~ ^[0-9]+$ ]]; then
+  echo "Error: --timeout expects a whole number of seconds (0 = no timeout), got '$TIMEOUT'." >&2
+  exit 1
+fi
+if [[ -n "$THREADS" ]] && [[ ! "$THREADS" =~ ^[1-9][0-9]*$ ]]; then
+  echo "Error: --threads expects a positive whole number, got '$THREADS'." >&2
+  exit 1
+fi
+if [[ -n "$HEAP_SIZE" ]] && [[ ! "$HEAP_SIZE" =~ ^[1-9][0-9]*[kKmMgG]$ ]]; then
+  echo "Error: --heap expects a JVM size such as 4g or 2048m, got '$HEAP_SIZE'." >&2
+  exit 1
+fi
 
 case "$ENGINE" in
   jadx|fernflower|asc|both) ;;
@@ -152,6 +187,50 @@ INPUT_FILE_ABS=$(realpath "$INPUT_FILE")
 
 if [[ -z "$OUTPUT_DIR" ]]; then
   OUTPUT_DIR="${BASENAME}-decompiled"
+fi
+
+# --- JVM heap ---
+# --heap always wins. Without it the heap is raised only for large inputs, and
+# never when the user already chose one through the environment. Small inputs
+# keep the decompiler's own default, which can be higher than a fixed value.
+HEAP_EXPLICIT=false
+if [[ -n "$HEAP_SIZE" ]]; then
+  HEAP_EXPLICIT=true
+elif [[ "${JADX_OPTS:-} ${JAVA_OPTS:-} ${JAVA_TOOL_OPTIONS:-} ${JDK_JAVA_OPTIONS:-}" =~ -Xmx|MaxRAMPercentage ]]; then
+  echo "JVM heap: taken from the environment (no auto-sizing)"
+else
+  file_size_bytes=$(stat -c%s "$INPUT_FILE_ABS" 2>/dev/null || stat -f%z "$INPUT_FILE_ABS" 2>/dev/null || echo 0)
+  file_size_mb=$((file_size_bytes / 1048576))
+  if [[ "$file_size_mb" -gt 100 ]]; then
+    HEAP_SIZE="6g"
+  elif [[ "$file_size_mb" -gt 30 ]]; then
+    HEAP_SIZE="4g"
+  fi
+  if [[ -n "$HEAP_SIZE" ]]; then
+    echo "Auto-sized JVM heap: -Xmx${HEAP_SIZE} (input: ${file_size_mb}MB, override with --heap)"
+  fi
+fi
+
+# --- Timeouts ---
+# jadx runs without a timeout unless --timeout is given. Fernflower/Vineflower
+# keeps its own default (FERNFLOWER_TIMEOUT_SECONDS, 900s). `timeout` is not part
+# of stock macOS: coreutils installs it as `gtimeout`. Without either, runs are
+# not limited.
+TIMEOUT_CMD=""
+if command -v timeout &>/dev/null; then
+  TIMEOUT_CMD="timeout"
+elif command -v gtimeout &>/dev/null; then
+  TIMEOUT_CMD="gtimeout"
+fi
+JADX_TIMEOUT="${TIMEOUT:-0}"
+if [[ -n "$TIMEOUT" ]]; then
+  FF_TIMEOUT="$TIMEOUT"
+else
+  FF_TIMEOUT="${FERNFLOWER_TIMEOUT_SECONDS:-900}"
+  [[ "$FF_TIMEOUT" =~ ^[0-9]+$ ]] || FF_TIMEOUT=0
+fi
+if [[ -n "$TIMEOUT" ]] && (( TIMEOUT > 0 )) && [[ -z "$TIMEOUT_CMD" ]]; then
+  echo "Warning: --timeout ignored: neither 'timeout' nor 'gtimeout' is installed (macOS: brew install coreutils)." >&2
 fi
 
 # --- APK bundle handling ---
@@ -250,10 +329,29 @@ run_jadx() {
   [[ "$DEOBF" == true ]] && args+=("--deobf")
   [[ "$NO_RES" == true ]] && args+=("--no-res")
   args+=("--show-bad-code")
+  [[ -n "$THREADS" ]] && args+=("-j" "$THREADS")
   args+=("$INPUT_FILE_ABS")
 
+  # --heap is appended to JADX_OPTS (the jadx launcher puts it after its own
+  # defaults and after JAVA_OPTS, so it wins). An auto-sized heap is skipped when
+  # the launcher sizes the heap from the machine's RAM, which is usually higher.
+  local jadx_opts="${JADX_OPTS:-}"
+  if [[ -n "$HEAP_SIZE" ]]; then
+    if [[ "$HEAP_EXPLICIT" == true ]] || ! grep -q 'MaxRAMPercentage' "$(command -v jadx)" 2>/dev/null; then
+      jadx_opts="${jadx_opts:+$jadx_opts }-Xmx${HEAP_SIZE}"
+    fi
+  fi
+
   echo "Running: jadx ${args[*]}"
-  if jadx "${args[@]}"; then
+  if (( JADX_TIMEOUT > 0 )) && [[ -n "$TIMEOUT_CMD" ]]; then
+    echo "jadx timeout: ${JADX_TIMEOUT}s"
+    if JADX_OPTS="$jadx_opts" "$TIMEOUT_CMD" "${JADX_TIMEOUT}s" jadx "${args[@]}"; then
+      jadx_status=0
+    else
+      jadx_status=$?
+      [[ $jadx_status -eq 124 ]] && echo "WARNING: jadx timed out after ${JADX_TIMEOUT}s. Partial output may be available." >&2
+    fi
+  elif JADX_OPTS="$jadx_opts" jadx "${args[@]}"; then
     jadx_status=0
   else
     jadx_status=$?
@@ -288,7 +386,6 @@ run_fernflower() {
   local ff_status=0
   local d2j_status=0
   local count=0
-  local ff_timeout_seconds="${FERNFLOWER_TIMEOUT_SECONDS:-900}"
 
   local ff_jar
   if ! ff_jar=$(find_fernflower_jar); then
@@ -348,15 +445,20 @@ run_fernflower() {
   ff_args+=("$jar_to_decompile")
   ff_args+=("$out_dir")
 
-  echo "Running: java -jar $ff_jar ${ff_args[*]}"
-  if command -v timeout &>/dev/null && [[ "$ff_timeout_seconds" =~ ^[0-9]+$ ]] && (( ff_timeout_seconds > 0 )); then
-    echo "Fernflower timeout: ${ff_timeout_seconds}s (override with FERNFLOWER_TIMEOUT_SECONDS)"
-    if timeout "${ff_timeout_seconds}s" java -jar "$ff_jar" "${ff_args[@]}"; then
+  local ff_cmd=(java)
+  [[ -n "$HEAP_SIZE" ]] && ff_cmd+=("-Xmx${HEAP_SIZE}")
+  ff_cmd+=("-jar" "$ff_jar" "${ff_args[@]}")
+
+  echo "Running: ${ff_cmd[*]}"
+  if (( FF_TIMEOUT > 0 )) && [[ -n "$TIMEOUT_CMD" ]]; then
+    echo "Fernflower timeout: ${FF_TIMEOUT}s (override with --timeout or FERNFLOWER_TIMEOUT_SECONDS)"
+    if "$TIMEOUT_CMD" "${FF_TIMEOUT}s" "${ff_cmd[@]}"; then
       ff_status=0
     else
       ff_status=$?
+      [[ $ff_status -eq 124 ]] && echo "WARNING: Fernflower timed out after ${FF_TIMEOUT}s. Partial output may be available." >&2
     fi
-  elif java -jar "$ff_jar" "${ff_args[@]}"; then
+  elif "${ff_cmd[@]}"; then
     ff_status=0
   else
     ff_status=$?
@@ -427,7 +529,7 @@ run_fernflower() {
 
   if [[ $ff_status -ne 0 ]]; then
     if [[ $ff_status -eq 124 ]]; then
-      echo "Error: Fernflower/Vineflower exceeded timeout (${ff_timeout_seconds}s)." >&2
+      echo "Error: Fernflower/Vineflower exceeded timeout (${FF_TIMEOUT}s)." >&2
     fi
     echo "Error: Fernflower/Vineflower exited with status $ff_status." >&2
   fi
@@ -666,6 +768,7 @@ if [[ "$IS_APK_BUNDLE" == true ]]; then
   fi
 
   skipped_splits=()
+  failed_apks=()
   for apk_file in "${XAPK_APK_FILES[@]}"; do
     apk_name=$(basename "$apk_file" .apk)
     # Config splits (ABI / density / language) carry no DEX; jadx fails on
@@ -679,7 +782,10 @@ if [[ "$IS_APK_BUNDLE" == true ]]; then
     fi
     echo
     echo "======================================================"
-    decompile_single "$apk_file" "$OUTPUT_DIR/$apk_name" "$apk_name.apk"
+    if ! decompile_single "$apk_file" "$OUTPUT_DIR/$apk_name" "$apk_name.apk"; then
+      echo "WARNING: Failed to decompile $apk_name.apk, continuing with remaining APKs..." >&2
+      failed_apks+=("$apk_name.apk")
+    fi
   done
 
   if [[ ${#skipped_splits[@]} -gt 0 ]]; then
@@ -690,11 +796,23 @@ if [[ "$IS_APK_BUNDLE" == true ]]; then
 
   # Cleanup extracted XAPK
   rm -rf "$XAPK_EXTRACTED_DIR"
+  trap - EXIT
 
   echo
-  echo "=== $BUNDLE_FORMAT decompilation complete ==="
+  if [[ ${#failed_apks[@]} -gt 0 ]]; then
+    echo "=== $BUNDLE_FORMAT decompilation finished with errors ==="
+  else
+    echo "=== $BUNDLE_FORMAT decompilation complete ==="
+  fi
   echo "Subdirectories in $OUTPUT_DIR/:"
   ls -1 "$OUTPUT_DIR/"
+
+  # One failed APK does not stop the others, but the run is not a success.
+  if [[ ${#failed_apks[@]} -gt 0 ]]; then
+    echo "Error: ${#failed_apks[@]} APK(s) of the bundle could not be decompiled:" >&2
+    for f in "${failed_apks[@]}"; do echo "  - $f" >&2; done
+    exit 1
+  fi
 else
   decompile_single "$INPUT_FILE_ABS" "$OUTPUT_DIR" ""
 

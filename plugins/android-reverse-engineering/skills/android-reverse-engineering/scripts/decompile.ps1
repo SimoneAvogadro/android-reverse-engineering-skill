@@ -7,6 +7,9 @@ param(
     [switch]$Deobf,
     [switch]$NoRes,
     [string]$Engine = 'jadx',
+    [int]$Timeout = -1,
+    [int]$Threads = 0,
+    [string]$Heap,
     [Parameter(Position=0)]
     [string]$InputFile,
     [Alias('h')]
@@ -40,6 +43,13 @@ Options:
   -Deobf            Enable deobfuscation of names
   -NoRes            Skip resource decoding (faster, code-only)
   -Engine ENGINE    Decompiler engine: jadx, fernflower, asc, or both (default: jadx)
+  -Timeout SECS     Stop each decompiler run after SECS seconds (0 = no timeout).
+                    Default: no timeout for jadx; 900 for Fernflower/Vineflower
+                    (or FERNFLOWER_TIMEOUT_SECONDS).
+  -Threads N        Number of decompiler threads (passed as -j N to jadx)
+  -Heap SIZE        JVM max heap, e.g. 4g or 8g (-Xmx). Default: 4g for inputs over
+                    30 MB and 6g over 100 MB, the decompiler's own default otherwise;
+                    never changed when JADX_OPTS / JAVA_OPTS already set a heap size.
   -Help             Show this help message
 
 Engines:
@@ -57,7 +67,10 @@ Engines:
               fernflower   -> <output>/fernflower/
 
 Environment:
-  FERNFLOWER_JAR_PATH   Path to fernflower.jar or vineflower.jar
+  FERNFLOWER_JAR_PATH         Path to fernflower.jar or vineflower.jar
+  FERNFLOWER_TIMEOUT_SECONDS  Fernflower/Vineflower timeout when -Timeout is not
+                              given (default: 900; 0 = no timeout)
+  JADX_OPTS, JAVA_OPTS        Passed on to jadx unchanged (-Heap is appended to JADX_OPTS)
 
 Examples:
   .\decompile.ps1 app-release.apk
@@ -87,6 +100,19 @@ if (-not (Test-Path $InputFile)) {
 $extLower = [IO.Path]::GetExtension($InputFile).TrimStart('.').ToLower()
 if ($extLower -notin @('apk', 'xapk', 'apks', 'apkm', 'jar', 'aar')) {
     Write-Host "Error: Unsupported file type '.$extLower'. Expected .apk, .xapk, .apks, .apkm, .jar, or .aar" -ForegroundColor Red
+    exit 1
+}
+
+if ($Timeout -lt -1) {
+    Write-Host "Error: -Timeout expects a whole number of seconds (0 = no timeout), got '$Timeout'." -ForegroundColor Red
+    exit 1
+}
+if ($Threads -lt 0) {
+    Write-Host "Error: -Threads expects a positive whole number, got '$Threads'." -ForegroundColor Red
+    exit 1
+}
+if ($Heap -and $Heap -notmatch '^[1-9][0-9]*[kKmMgG]$') {
+    Write-Host "Error: -Heap expects a JVM size such as 4g or 2048m, got '$Heap'." -ForegroundColor Red
     exit 1
 }
 
@@ -151,6 +177,81 @@ $inputFileAbs = (Resolve-Path $InputFile).Path
 
 if (-not $Output) {
     $Output = "$baseName-decompiled"
+}
+
+# --- JVM heap ---
+# -Heap always wins. Without it the heap is raised only for large inputs, and
+# never when the user already chose one through the environment. Small inputs
+# keep the decompiler's own default, which can be higher than a fixed value.
+$heapSize = $Heap
+$heapExplicit = [bool]$Heap
+if (-not $heapExplicit) {
+    $envOpts = "$env:JADX_OPTS $env:JAVA_OPTS $env:JAVA_TOOL_OPTIONS $env:JDK_JAVA_OPTIONS"
+    if ($envOpts -match '-Xmx|MaxRAMPercentage') {
+        Write-Host "JVM heap: taken from the environment (no auto-sizing)"
+    } else {
+        $fileSizeMb = [int][Math]::Floor((Get-Item -LiteralPath $inputFileAbs).Length / 1MB)
+        if ($fileSizeMb -gt 100) { $heapSize = '6g' }
+        elseif ($fileSizeMb -gt 30) { $heapSize = '4g' }
+        if ($heapSize) {
+            Write-Host "Auto-sized JVM heap: -Xmx$heapSize (input: ${fileSizeMb}MB, override with -Heap)"
+        }
+    }
+}
+
+# --- Timeouts ---
+# jadx runs without a timeout unless -Timeout is given. Fernflower/Vineflower
+# keeps its own default (FERNFLOWER_TIMEOUT_SECONDS, 900s).
+$jadxTimeout = if ($Timeout -gt 0) { $Timeout } else { 0 }
+if ($Timeout -ge 0) {
+    $ffTimeout = $Timeout
+} else {
+    $ffTimeout = 900
+    if ($null -ne $env:FERNFLOWER_TIMEOUT_SECONDS) {
+        if ($env:FERNFLOWER_TIMEOUT_SECONDS -match '^[0-9]+$') { $ffTimeout = [int]$env:FERNFLOWER_TIMEOUT_SECONDS }
+        else { $ffTimeout = 0 }
+    }
+}
+
+# Quote one argument for a Windows command line.
+function ConvertTo-NativeArg {
+    param([string]$Value)
+    if ($Value -ne '' -and $Value -notmatch '[\s"]') { return $Value }
+    $escaped = $Value -replace '(\\*)"', '$1$1\"'
+    $escaped = $escaped -replace '(\\+)$', '$1$1'
+    return '"' + $escaped + '"'
+}
+
+# Run a native tool and return its exit code; tool output goes to the host.
+# With $Seconds > 0 the tool and its child processes are stopped at the
+# deadline and the result is 124 (the exit code of the Unix `timeout` command).
+function Invoke-Tool {
+    param([string]$Name, [string[]]$ToolArgs, [int]$Seconds = 0)
+
+    $cmd = Get-Command $Name -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($Seconds -le 0 -or -not $cmd) {
+        if ($Seconds -gt 0) {
+            Write-Host "Warning: timeout ignored: '$Name' is not an executable file." -ForegroundColor Yellow
+        }
+        & $Name @ToolArgs | Out-Host
+        return $LASTEXITCODE
+    }
+
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $cmd.Source
+    $psi.Arguments = (($ToolArgs | ForEach-Object { ConvertTo-NativeArg $_ }) -join ' ')
+    $psi.UseShellExecute = $false
+    $psi.WorkingDirectory = (Get-Location).ProviderPath
+    $proc = [System.Diagnostics.Process]::Start($psi)
+    $waitMs = [int][Math]::Min([long]$Seconds * 1000, [int]::MaxValue)
+    if (-not $proc.WaitForExit($waitMs)) {
+        # jadx.bat starts java through cmd.exe: stop the whole process tree.
+        & taskkill.exe /PID $proc.Id /T /F 2>&1 | Out-Null
+        $proc.WaitForExit(10000) | Out-Null
+        return 124
+    }
+    $proc.WaitForExit()
+    return $proc.ExitCode
 }
 
 # --- ZIP helpers ---
@@ -324,11 +425,32 @@ function Invoke-Jadx {
     if ($Deobf) { $jadxArgs += '--deobf' }
     if ($NoRes) { $jadxArgs += '--no-res' }
     $jadxArgs += '--show-bad-code'
+    if ($Threads -gt 0) { $jadxArgs += @('-j', "$Threads") }
     $jadxArgs += $FileAbs
 
+    # -Heap is appended to JADX_OPTS (jadx.bat puts it after its own defaults and
+    # after JAVA_OPTS, so it wins). An auto-sized heap is skipped when the launcher
+    # sizes the heap from the machine's RAM, which is usually higher.
+    $prevJadxOpts = $env:JADX_OPTS
+    if ($heapSize) {
+        $launcher = (Get-Command jadx -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+        $ramSized = $launcher -and (Test-Path -LiteralPath $launcher -PathType Leaf) -and
+            [bool](Select-String -LiteralPath $launcher -Pattern 'MaxRAMPercentage' -Quiet -ErrorAction SilentlyContinue)
+        if ($heapExplicit -or -not $ramSized) {
+            $env:JADX_OPTS = ("$prevJadxOpts -Xmx$heapSize").Trim()
+        }
+    }
+
     Write-Host "Running: jadx $($jadxArgs -join ' ')"
-    & jadx @jadxArgs | Out-Host
-    $jadxStatus = $LASTEXITCODE
+    if ($jadxTimeout -gt 0) { Write-Host "jadx timeout: ${jadxTimeout}s" }
+    try {
+        $jadxStatus = Invoke-Tool -Name 'jadx' -ToolArgs $jadxArgs -Seconds $jadxTimeout
+    } finally {
+        $env:JADX_OPTS = $prevJadxOpts
+    }
+    if ($jadxStatus -eq 124 -and $jadxTimeout -gt 0) {
+        Write-Host "WARNING: jadx timed out after ${jadxTimeout}s. Partial output may be available." -ForegroundColor Yellow
+    }
 
     $sourcesDir = Join-Path $OutDir 'sources'
     $count = Get-SourceFileCount $sourcesDir
@@ -405,9 +527,19 @@ function Invoke-Fernflower {
     $ffArgs += $jarToDecompile
     $ffArgs += $OutDir
 
-    Write-Host "Running: java -jar $ffJar $($ffArgs -join ' ')"
-    & java -jar $ffJar @ffArgs | Out-Host
-    $ffStatus = $LASTEXITCODE
+    $javaArgs = @()
+    if ($heapSize) { $javaArgs += "-Xmx$heapSize" }
+    $javaArgs += @('-jar', $ffJar)
+    $javaArgs += $ffArgs
+
+    Write-Host "Running: java $($javaArgs -join ' ')"
+    if ($ffTimeout -gt 0) {
+        Write-Host "Fernflower timeout: ${ffTimeout}s (override with -Timeout or FERNFLOWER_TIMEOUT_SECONDS)"
+    }
+    $ffStatus = Invoke-Tool -Name 'java' -ToolArgs $javaArgs -Seconds $ffTimeout
+    if ($ffStatus -eq 124 -and $ffTimeout -gt 0) {
+        Write-Host "WARNING: Fernflower timed out after ${ffTimeout}s. Partial output may be available." -ForegroundColor Yellow
+    }
 
     $sourcesDir = Join-Path $OutDir 'sources'
     New-Item -ItemType Directory -Path $sourcesDir -Force | Out-Null
@@ -663,6 +795,7 @@ if ($isApkBundle) {
     }
 
     $skippedSplits = @()
+    $failedApks = @()
     foreach ($apkFile in $xapkApkFiles) {
         $apkName = [IO.Path]::GetFileNameWithoutExtension($apkFile.Name)
         # Config splits (ABI / density / language) carry no DEX; jadx fails on
@@ -674,8 +807,8 @@ if ($isApkBundle) {
         Write-Host ""
         Write-Host "======================================================"
         if (-not (Invoke-DecompileSingle -FileAbs $apkFile.FullName -OutDir (Join-Path $Output $apkName) -Label "$($apkFile.Name)")) {
-            Remove-Item $xapkExtractedDir -Recurse -Force -ErrorAction SilentlyContinue
-            exit 1
+            Write-Host "WARNING: Failed to decompile $($apkFile.Name), continuing with remaining APKs..." -ForegroundColor Yellow
+            $failedApks += $apkFile.Name
         }
     }
 
@@ -689,9 +822,20 @@ if ($isApkBundle) {
     Remove-Item $xapkExtractedDir -Recurse -Force
 
     Write-Host ""
-    Write-Host "=== $bundleFormat decompilation complete ==="
+    if ($failedApks.Count -gt 0) {
+        Write-Host "=== $bundleFormat decompilation finished with errors ==="
+    } else {
+        Write-Host "=== $bundleFormat decompilation complete ==="
+    }
     Write-Host "Subdirectories in ${Output}\"
     Get-ChildItem -Path $Output -Directory | ForEach-Object { Write-Host $_.Name }
+
+    # One failed APK does not stop the others, but the run is not a success.
+    if ($failedApks.Count -gt 0) {
+        Write-Host "Error: $($failedApks.Count) APK(s) of the bundle could not be decompiled:" -ForegroundColor Red
+        foreach ($f in $failedApks) { Write-Host "  - $f" -ForegroundColor Red }
+        exit 1
+    }
 } else {
     if (-not (Invoke-DecompileSingle -FileAbs $inputFileAbs -OutDir $Output -Label '')) {
         exit 1

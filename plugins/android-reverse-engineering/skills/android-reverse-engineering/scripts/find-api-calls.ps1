@@ -10,6 +10,7 @@ param(
     [switch]$OkHttp,
     [switch]$Volley,
     [switch]$Urls,
+    [Alias('Auth')]
     [switch]$AuthPatterns,
     [switch]$All,
     [Alias('h')]
@@ -32,7 +33,7 @@ Options:
   -OkHttp         Search only for OkHttp patterns
   -Volley         Search only for Volley patterns
   -Urls           Search only for hardcoded URLs
-  -AuthPatterns   Search only for auth-related patterns
+  -AuthPatterns   Search only for auth-related patterns (alias: -Auth)
   -All            Search all patterns (default)
   -Help           Show this help message
 
