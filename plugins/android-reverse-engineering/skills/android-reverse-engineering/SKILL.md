@@ -39,6 +39,7 @@ bash ${CLAUDE_PLUGIN_ROOT}/skills/android-reverse-engineering/scripts/fingerprin
 It prints, in one screen:
 
 - **Mobile framework** (Flutter / React Native / Cordova / Xamarin / Native Kotlin / etc.) with the file marker that triggered the verdict.
+- **JS bundle kind** for React Native: Hermes bytecode with its HBC version (which decides the disassembler that can read it) or plain JavaScript.
 - **HTTP stack** (Retrofit, OkHttp, Ktor, Apollo, Volley) detected via DEX string scan — works even when class names are obfuscated.
 - **DI / serialization** signals (Hilt, Dagger, Koin, kotlinx.serialization, Moshi, Gson, Jackson).
 - **Obfuscation level** estimate based on root-level short-named packages.
