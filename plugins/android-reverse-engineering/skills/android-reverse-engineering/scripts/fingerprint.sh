@@ -17,6 +17,7 @@ Usage: fingerprint.sh <file.apk|file.xapk>
 
 Prints a one-screen summary:
   * mobile framework (with rationale)
+  * React Native: JS bundle kind (Hermes bytecode + version, or plain JS)
   * HTTP / DI / serialization stack hints
   * obfuscation indicator
   * native libraries (consolidated across split APKs)
@@ -89,11 +90,16 @@ if has '^lib/[^/]+/libflutter\.so$'; then
   FRAMEWORK="Flutter"
   RATIONALE="lib/<abi>/libflutter.so present"
   has '^lib/[^/]+/libapp\.so$' && RATIONALE+="; libapp.so contains AOT-compiled Dart"
-elif has '^lib/[^/]+/libhermes\.so$' || has '^assets/index\.android\.bundle$' || has '^lib/[^/]+/libreactnativejni\.so$'; then
+# React Native 0.76+ merges its native code into libreactnative.so, and newer Hermes
+# releases ship the VM as libhermesvm.so instead of libhermes.so.
+elif has '^lib/[^/]+/libhermes(vm)?\.so$' || has '^assets/index\.android\.bundle$' \
+    || has '^lib/[^/]+/libreactnative(jni)?\.so$'; then
   FRAMEWORK="React Native"
   reasons=()
   has '^lib/[^/]+/libhermes\.so$'             && reasons+=("libhermes.so")
+  has '^lib/[^/]+/libhermesvm\.so$'           && reasons+=("libhermesvm.so")
   has '^lib/[^/]+/libreactnativejni\.so$'     && reasons+=("libreactnativejni.so")
+  has '^lib/[^/]+/libreactnative\.so$'        && reasons+=("libreactnative.so")
   has '^assets/index\.android\.bundle$'       && reasons+=("assets/index.android.bundle")
   RATIONALE="${reasons[*]}"
 elif has '^assets/www/index\.html$' || has '^assets/www/cordova\.js$' || has '^assets/public/index\.html$'; then
@@ -198,8 +204,34 @@ fi
 # ----------------------------------------------------------------------
 echo "=== APK Fingerprint: $(basename "$INPUT") ==="
 echo
+# ----------------------------------------------------------------------
+# React Native bundle kind: Hermes bytecode starts with the magic
+# c6 1f bc 03 c1 03 19 1f followed by a little-endian 32-bit bytecode version;
+# anything else is plain JavaScript. The version decides which disassembler can
+# read it, so it is printed. od is POSIX, so this also runs on macOS bash 3.2.
+# ----------------------------------------------------------------------
+JS_BUNDLE=""
+HBC_VERSION=""
+if [[ "$FRAMEWORK" == "React Native" ]]; then
+  for apk in "${APKS[@]}"; do
+    # grep without -q and "|| true" after head: under pipefail an early-closing reader
+    # would otherwise make unzip's SIGPIPE count as a failure
+    unzip -Z1 -- "$apk" 2>/dev/null | grep -x 'assets/index\.android\.bundle' >/dev/null || continue
+    head_hex=$( { unzip -p -- "$apk" assets/index.android.bundle 2>/dev/null || true; } | head -c 12 | od -An -v -tx1 | tr -d ' \n')
+    if [[ "${head_hex:0:16}" == "c61fbc03c103191f" && ${#head_hex} -eq 24 ]]; then
+      HBC_VERSION=$(( 16#${head_hex:22:2}${head_hex:20:2}${head_hex:18:2}${head_hex:16:2} ))
+      JS_BUNDLE="Hermes bytecode (HBC version $HBC_VERSION), assets/index.android.bundle"
+    else
+      JS_BUNDLE="plain JavaScript, assets/index.android.bundle"
+    fi
+    break
+  done
+  [[ -z "$JS_BUNDLE" ]] && JS_BUNDLE="not found at assets/index.android.bundle (downloaded at runtime, renamed, or in a split?)"
+fi
+
 echo "Framework:        $FRAMEWORK"
 echo "  Rationale:      $RATIONALE"
+[[ -n "$JS_BUNDLE" ]] && echo "JS bundle:        $JS_BUNDLE"
 echo "Obfuscation:      $OBFUSCATION"
 echo
 echo "HTTP stack:       ${http[*]:-none detected}"
@@ -230,8 +262,15 @@ case "$FRAMEWORK" in
     ;;
   React*)
     echo "  Java code is just the RN host. Real app logic is in JS/Hermes:"
-    echo "    - if Hermes: hbctool disasm assets/index.android.bundle"
-    echo "    - if JSC:    js-beautify the bundle and grep for 'fetch('/'axios'"
+    if [[ -n "$HBC_VERSION" ]]; then
+      echo "    - Hermes bytecode v$HBC_VERSION: disassemble assets/index.android.bundle"
+      echo "      with a tool that supports this version (check hbctool / hermes-dec first)"
+    elif [[ "$JS_BUNDLE" == plain* ]]; then
+      echo "    - plain JS: js-beautify the bundle and grep for 'fetch('/'axios'"
+    else
+      echo "    - if Hermes: hbctool disasm assets/index.android.bundle"
+      echo "    - if JSC:    js-beautify the bundle and grep for 'fetch('/'axios'"
+    fi
     ;;
   Cordova*)
     echo "  All app code is in assets/www/ (or assets/public/). Just unzip and"
